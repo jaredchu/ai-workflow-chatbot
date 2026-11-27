@@ -30,5 +30,16 @@ the temporary preview steps, and instructions for reusing the starter with
 mock, OpenAI, or DeepSeek providers.
 [Walkthrough results](walkthrough-result.md) · [Guide](../README.md)
 
-**Next action** Review the repository for publication, then link the guide from
-the CV and skill websites once the repository is public.
+## Publication
+
+The [GitHub repository](https://github.com/jaredchu/ai-workflow-chatbot) is
+public. The tags `demo-start` and `demo-finished` mark the two walkthrough
+snapshots. On November 28, 2026, the guide link was verified on the following
+live pages.
+
+- [CV · Writing & experiments](https://cv.jaredchu.com/#writing-experiments).
+  The guide has its own entry. The LiveChatAI case study text is unchanged.
+- [Context Docs · Examples](https://context-docs.com/examples/#chatbot-workflow-title)
+- [ProbeStep · Experiment notebook](https://probestep.com/#notebook)
+- [Agents Collab · Notebook entries](https://agents-collab.com/#entries)
+- [ProcLease · How it works](https://proclease.com/#how)
