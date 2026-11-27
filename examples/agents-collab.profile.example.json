@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "chatbot-walkthrough",
+  "agents": {
+    "lead": {
+      "model": "current",
+      "transport": "host",
+      "reasoning": "inherit"
+    },
+    "writer": {
+      "model": "example-claude-writer",
+      "transport": "claude-cli",
+      "reasoning": "auto"
+    },
+    "native-reviewer": {
+      "model": "example-codex-reviewer",
+      "transport": "codex-native",
+      "reasoning": "auto"
+    },
+    "cli-reviewer": {
+      "model": "example-claude-reviewer",
+      "transport": "claude-cli",
+      "reasoning": "auto"
+    }
+  },
+  "routing": {
+    "small_writer": "current-session",
+    "substantial_writer": "writer"
+  },
+  "review": {
+    "on_consequential_work": "single",
+    "candidates": ["native-reviewer", "cli-reviewer"],
+    "prefer_different_model": true,
+    "recipes": {
+      "two-reviewers": ["native-reviewer", "cli-reviewer"]
+    },
+    "max_followup_rounds": 1
+  },
+  "effort_check": "supported-control",
+  "access": "existing-authorized-access",
+  "bounds": {
+    "enforcement": "advisory",
+    "writer_minutes": 30,
+    "reviewer_minutes": 10,
+    "review_output_words": 800
+  },
+  "records_root": "~/.local/state/agents-collab"
+}

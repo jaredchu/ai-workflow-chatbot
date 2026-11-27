@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workspace support</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./chat.mjs"></script>
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <div>
+        <h1>Workspace support</h1>
+        <p>A fictional product demo</p>
+      </div>
+      <span id="provider" class="provider"></span>
+    </header>
+    <section class="chat" aria-label="Chat">
+      <div class="chat-header">
+        <h2>Conversation</h2>
+        <button type="button" id="new-chat" class="secondary">New chat</button>
+      </div>
+      <ol id="messages" class="messages" aria-label="Messages" aria-live="polite"></ol>
+      <div id="starter" class="starter">
+        <h3>Ask about project exports</h3>
+        <button type="button" id="example" class="secondary">How do I export a project?</button>
+      </div>
+      <div class="feedback" id="feedback" hidden>
+        <p id="chat-error" role="status"></p>
+        <button id="retry" class="secondary" type="button" hidden>Retry</button>
+      </div>
+      <form id="composer" class="composer">
+        <label for="message">Message</label>
+        <textarea id="message" name="message" rows="2" maxlength="1500" required placeholder="Ask a question"></textarea>
+        <button id="send" type="submit">Send</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>
