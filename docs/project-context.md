@@ -1,15 +1,17 @@
 # Project context
 
-A fictional support chatbot demonstrates one change in a four-skill workflow.
-It runs locally and defaults to deterministic mock replies. LiveChatAI is
-separate work described on the author's CV.
+This fictional support chatbot is a runnable starter and an example of using
+four skills to deliver a feature. It runs locally and defaults to deterministic
+mock replies. The LiveChatAI integration on the author's CV is a separate project.
 
-## Decision
+## Decisions
 
-The starter answers one message at a time. Before adding follow-ups, check
-whether sending the first user and assistant messages alongside the next
-question gives the provider enough context. Keep the transcript under the
-app's control. Provider credentials belong on the server.
+- Own conversation history on the server. The ProbeStep comparison showed
+  that the earlier export exchange resolved the ambiguous follow-up.
+- Reuse one turn ID on retry. Save each user and assistant pair after a
+  successful answer and return the saved reply for repeats of a finished turn.
+- Keep the mock as the default. The optional OpenAI and DeepSeek adapters use
+  provider credentials from the server environment.
 
 ## Acceptance criteria
 
@@ -17,11 +19,16 @@ app's control. Provider credentials belong on the server.
 - The mock fails the first send of that follow-up. Retry resolves it without a
   second user bubble or a duplicate turn in the request history.
 - A new chat starts with fresh context.
-- Tests and the leased browser preview run in mock mode. Cleanup is verified.
+- A failed example request preserves an existing draft.
+- The tests and leased browser preview verify this behavior in mock mode.
+  Cleanup leaves the preview URL unreachable.
 
 ## Progress
 
-Starter → conversation probe → implement and review → preview → verify cleanup.
+The walkthrough is locally verified. The guide includes a sanitized profile,
+the temporary preview steps, and instructions for reusing the starter with
+mock, OpenAI, or DeepSeek providers.
+[Walkthrough results](walkthrough-result.md) · [Guide](../README.md)
 
-**Next action** Run the two-turn probe against the mock and use the result to
-choose the request contract.
+**Next action** Review the repository for publication, then link the guide from
+the CV and skill websites once the repository is public.
