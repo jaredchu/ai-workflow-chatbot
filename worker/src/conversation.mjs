@@ -5,14 +5,15 @@ import { productBySku } from '../public/store/catalog.mjs';
 import { buyingAdvice, purchaseBoundary, purchaseContext, updatePurchase } from '../domain/buying.mjs';
 import { discoveryClarification } from '../domain/catalog-discovery.mjs';
 import {
-  acceptedStoreOffer, cartActionsForSources, catalogDetailProduct, citedProductSkus, customDocumentsForQuestion, discoverCatalogQuestion,
+  acceptedStoreOffer, cartActionsForSources, catalogDetailProduct, cheapestProductReply, citedProductSkus,
+  customDocumentsForQuestion, discoverCatalogQuestion,
   previousStoreTurn, productAttributeReply, productFollowUp, resolveCartRequest, shopPageForQuestion,
-  storeDomain, storefrontCatalog, storefrontSmallTalk, storefrontSubject,
+  storeDomain, storefrontCatalog, storefrontSmallTalk, storefrontSubject, websiteProductFilters,
 } from '../domain/store.mjs';
 import { reserveUpstreamBudget } from './abuse.mjs';
 import { domain } from '../domain/scope.mjs';
 import {
-  STATUS, buildAnswerMessages, buildCasualMessages, buildDraftCheck, buyingQuotePair, candidateQuotes, draftIsSupported,
+  STATUS, buildAnswerMessages, buildCasualMessages, buildDraftCheck, buyingQuotePair, candidateQuotes, distinctQuotePair, draftIsSupported,
   fallback, mockAnswer, verifyAnswer, verifyCasualReply, verifyStoreReply,
 } from './answer.mjs';
 import { appError, assertReady, errorResponse, json, limits, readSettings } from './config.mjs';
@@ -167,7 +168,14 @@ export class Conversation {
       return this.commit(answerState, turnId, text, { status: STATUS.CLARIFY, reply, sources: [] }, false,
         { ...shopper, products: [], attribute: null });
     }
-    const product = explicitProduct ?? (discovery?.kind === 'product' ? discovery.products[0] : undefined);
+    if (discovery?.kind === 'compare-clarify' || discovery?.kind === 'cheapest-clarify') {
+      const reply = discovery.kind === 'compare-clarify' ? 'Which two products would you like to compare?'
+        : 'Which product type or category should I check for the lowest price?';
+      return this.commit(answerState, turnId, text, { status: STATUS.CLARIFY, reply, sources: [] }, false, shopper);
+    }
+    const comparison = discovery?.kind === 'comparison';
+    const cheapest = discovery?.kind === 'cheapest';
+    const product = explicitProduct ?? (discovery?.kind === 'product' || cheapest ? discovery.products[0] : undefined);
     const shopPage = namedPage ?? (store && !product && !discovery && !candidate?.consultation
       ? shopPageForQuestion(detail, previousKey) : undefined);
     const purchase = shopPage || discovery ? undefined : candidate;
@@ -241,18 +249,31 @@ export class Conversation {
           && (!eligibleSkus || eligibleSkus.has(entry.sku))
           && (budget === undefined || productBySku.get(entry.sku)?.price <= budget));
       const supplemental = custom.length ? { source: this.env.CUSTOM_SEARCH, catalog: custom } : undefined;
-      let evidence = await retrieve(this.searchSource(settings), messages, sources, limits, supplemental);
+      const productSearch = store && !shopPage;
+      const filters = productSearch && settings.websiteFolderFilters && (target || comparison)
+        ? websiteProductFilters(this.catalog, sources) : undefined;
+      const primaryOptions = productSearch ? {
+        candidateLimit: filters && target ? limits.maxResults : limits.maxCatalogCandidates,
+        filters,
+        diverse: true,
+      } : undefined;
+      let evidence = await retrieve(this.searchSource(settings), messages, sources, limits, supplemental, primaryOptions);
       this.assertActive(pendingState);
-      if (attribute) {
-        const result = productAttributeReply(attribute.attribute, target, evidence, this.catalog)
-          ?? fallback(this.domain, 'no_evidence');
+      if (attribute || cheapest) {
+        const grounded = attribute ? productAttributeReply(attribute.attribute, target, evidence, this.catalog)
+          : cheapestProductReply(target, evidence, this.catalog);
+        const result = grounded ?? fallback(this.domain, 'no_evidence');
         if (result.status === STATUS.ANSWERED) result.cartActions = cartActionsForSources(result.sources, this.catalog);
         return await this.commit(commitState, turnId, text, result, true, { ...nextShopper, attribute: null });
       }
       if (buying) nextShopper = { ...nextShopper, intake: null };
-      const pair = buying && buyingQuotePair(evidence, buying.product, buying.document.key);
-      if (buying && !pair) evidence = evidence.filter(entry => entry.key !== buying.document.key);
+      const buyingPair = buying && buyingQuotePair(evidence, buying.product, buying.document.key);
+      if (buying && !buyingPair) evidence = evidence.filter(entry => entry.key !== buying.document.key);
       if (!evidence.length) return await this.commit(commitState, turnId, text, fallback(this.domain, 'no_evidence'), true, nextShopper);
+      const keys = comparison ? discovery.products.map(item => sources.find(entry => entry.sku === item.sku)?.key)
+        : discovery?.kind === 'category' ? [...new Set(evidence.map(entry => entry.key))].slice(0, 2) : [];
+      const pair = buyingPair || distinctQuotePair(evidence, keys, messages, this.domain);
+      if (comparison && !pair) return await this.commit(commitState, turnId, text, fallback(this.domain, 'no_evidence'), true, nextShopper);
       const quotes = pair ?? (store && settings.provider !== 'mock' ? candidateQuotes(evidence) : null);
       if (quotes && !quotes.length) return await this.commit(commitState, turnId, text, fallback(this.domain, 'no_evidence'), true, nextShopper);
       const citationCatalog = this.catalog.concat(custom);

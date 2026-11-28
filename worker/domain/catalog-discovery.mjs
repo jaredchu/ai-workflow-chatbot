@@ -3,6 +3,7 @@
 const normalize = text => text.toLowerCase().replaceAll('&', ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
 const singular = word => word.replace(/([^s])s$/, '$1');
 const subjectKey = text => singular(normalize(text));
+const productSubject = text => subjectKey(text).replace(/^(?:any|the|a|an|some)\s+/, '');
 
 const subjects = [
   /^(?:do you (?:sell|have|carry|stock)|can i (?:buy|get)|what (?:do you (?:sell|carry)|can you show me) (?:for|in))\s+(.+)$/i,
@@ -13,6 +14,9 @@ const subjects = [
   /^(?:(?:what|how much) does (.+?) cost|(?:what is the price of|how much is) (.+?))[?.!]*$/i,
 ];
 const continuation = /^(?:(?:what|how) about|and)\s+(.+)$/i;
+const compare = /^(?:compare\s+|what(?:['’]s| is) the difference between\s+)(.+)$/i;
+const versus = /\s+(?:versus|vs\.?)\s+/i;
+const cheapest = /^(?:(?:what(?:['’]s| is)|which is)\s+)?(?:the\s+)?(?:cheapest|lowest[- ]priced|least expensive)(?:\s+(.+))?$/i;
 const generic = new Set([
   'and', 'for', 'kit', 'combo', 'set', 'pack', 'starter', 'fishing', 'tackle', 'bank', 'pier', 'surf', 'saltwater', 'spinning',
   'fish', 'bass', 'trout', 'panfish', 'creek', 'pond', 'river', 'shore', 'beach', 'foot',
@@ -52,7 +56,7 @@ export function createCatalogDiscovery(products, aliases = {}) {
   }
 
   function identify(text) {
-    const name = subjectKey(text).replace(/^(?:any|the|a|an|some)\s+/, '');
+    const name = productSubject(text);
     if (exact.has(name)) {
       const products = [...exact.get(name)];
       return { ...result(products.length === 1 ? 'product' : 'ambiguous', products), exact: true };
@@ -63,8 +67,48 @@ export function createCatalogDiscovery(products, aliases = {}) {
     if (candidates) return result(candidates.size === 1 ? 'product' : 'ambiguous', [...candidates]);
   }
 
+  function comparison(query) {
+    const explicit = compare.exec(query)?.[1];
+    if (!explicit && !versus.test(query)) return;
+    const subjects = explicit ? explicit.split(/\s+(?:and|with|versus|vs\.?)\s+/i, 3) : query.split(versus, 3);
+    const matches = subjects.map(identify);
+    if (!matches.some(Boolean)) return;
+    const items = matches.filter(item => item?.kind === 'product').map(item => item.products[0]);
+    if (subjects.length === 2 && items.length === 2 && items[0].sku !== items[1].sku) {
+      return result('comparison', items);
+    }
+    const choices = matches.find(item => item?.kind === 'ambiguous');
+    return choices ?? result('compare-clarify', []);
+  }
+
+  function lowestPrice(query) {
+    const leading = cheapest.exec(query);
+    const trailing = /^which\s+(.+?)\s+is\s+(?:the\s+)?cheapest$/i.exec(query);
+    if (!leading && !trailing) return;
+    const scope = (leading?.[1] ?? trailing?.[1] ?? '')
+      .replace(/^(?:options?|items?|products?)\s+(?:in|from)\s+(?:the\s+)?/i, '')
+      .replace(/(?:^|\s+)(?:options?|items?|products?|one)$/i, '');
+    if (!scope) return result('cheapest-clarify', []);
+    const subject = productSubject(scope);
+    const spinningReel = subject === 'spinning reel';
+    const type = spinningReel ? 'reel' : subject;
+    const group = identify(spinningReel ? type : scope);
+    if (!group || group.kind === 'ambiguous') return group;
+    const candidates = group.kind === 'category' && !categories.has(type)
+      ? group.products.filter(item => {
+        const words = normalize(item.name).split(' ').map(singular);
+        return words.includes(type) && (!spinningReel || words.includes('spinning'));
+      })
+      : group.products;
+    if (!candidates.length) return result('cheapest-clarify', []);
+    const product = candidates.reduce((lowest, item) => item.price < lowest.price ? item : lowest);
+    return result('cheapest', [product]);
+  }
+
   function question(text) {
     const query = text.trim().replace(/[?.!]+$/, '');
+    const planned = comparison(query) ?? lowestPrice(query);
+    if (planned) return planned;
     const bare = identify(query);
     if (bare) return { ...bare, contextual: !bare.exact };
     const contextual = continuation.exec(query);

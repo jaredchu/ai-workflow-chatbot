@@ -9,6 +9,7 @@ export const limits = Object.freeze({
   promptHistoryMessages: 6,
   searchHistoryMessages: 4,
   maxResults: 4,
+  maxCatalogCandidates: 12,
   maxChunkChars: 1_200,
   maxEvidenceChars: 4_000,
   maxAnswerChars: 1_500,
@@ -56,6 +57,7 @@ export function readSettings(env) {
   return {
     provider,
     knowledge,
+    websiteFolderFilters: knowledge === 'ai-search' && env.WEBSITE_SEARCH_FOLDER_FILTERS === 'true',
     upstream,
     publicAccess,
     accessRequired,

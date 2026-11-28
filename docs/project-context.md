@@ -88,6 +88,11 @@ deployed and verified. The public chat located five named or shorthand
 products, grounded category questions, and asked for clarification when
 shorthand could refer to more than one item.
 
+The [catalog evidence ticket](tickets/improve-catalog-search-coverage.md)
+is implemented and tested locally. Resolved products can use verified
+website folder filters. Broader searches inspect a bounded candidate pool
+and give distinct products priority in the existing evidence window.
+
 ### Open tickets
 
 Opus and Astra reviewed the storefront and Worker at [revision `032cc38`](https://github.com/jaredchu/ai-workflow-chatbot/commit/032cc3801e606cf6e52397b329c8143211d6f744).
@@ -96,7 +101,6 @@ reproductions from that review.
 
 - [Expand the storefront catalog and price range](tickets/expand-storefront-catalog.md)
 - [Honor component requests before choosing a full kit](tickets/honor-component-shopping-intent.md)
-- [Keep relevant products in the search evidence window](tickets/improve-catalog-search-coverage.md)
 - [Answer all subjects in compound shop questions](tickets/answer-multi-subject-questions.md)
 - [Preserve buying citations with upload-only storefront search](tickets/preserve-upload-only-buying-citations.md)
 

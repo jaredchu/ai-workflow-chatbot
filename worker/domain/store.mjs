@@ -118,6 +118,27 @@ export function storefrontCatalog(origin) {
   })));
 }
 
+function websiteFolder(url) {
+  if (!url) return;
+  const bytes = new TextEncoder().encode(url);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, 64));
+  } catch {
+    // An incomplete code point cannot be sent as the exact indexed prefix.
+  }
+}
+
+export function websiteProductFilters(manifest, targets) {
+  if (!targets.length || targets.length > 2) return;
+  const links = targets.map(entry => entry.aliases?.[0]);
+  const folders = links.map(websiteFolder);
+  if (folders.some(value => !value)) return;
+  const unique = folders.every((folder, index) => !manifest.some(entry =>
+    entry.key !== targets[index].key && entry.aliases?.some(link => websiteFolder(link) === folder)));
+  if (!unique) return;
+  return { folder: folders.length === 1 ? { $eq: folders[0] } : { $in: folders } };
+}
+
 const aliases = {
   'LC-BASS-01': ['bank bass kit', 'bank bass kits'],
   'LC-PIER-02': ['pier combo', 'saltwater pier combo', 'pier saltwater combo'],
@@ -206,6 +227,29 @@ export function productAttributeReply(attribute, product, evidence, manifest) {
   return {
     status: 'answered',
     reply: attribute === 'included' ? product.name + ' includes ' + value : product.name + ' is ' + value.toLowerCase() + ' in the sample catalog.',
+    sources: [{ key: document.key, title: document.title, url: document.path }],
+  };
+}
+
+export function cheapestProductReply(product, evidence, manifest) {
+  const price = priceText(product.price);
+  const document = manifest.find(entry => entry.sku === product.sku);
+  if (!document) return;
+  const prices = new Set();
+  const costPrefix = product.name.toLowerCase() + ' costs ';
+  for (const item of evidence.filter(item => item.key === document.key)) {
+    for (const raw of item.text.split('\n')) {
+      const line = raw.trim().replace(/^[-*]\s+/, '');
+      const priceLine = line.replace(/^the\s+/i, '');
+      const value = priceLine.toLowerCase().startsWith(costPrefix) ? priceLine.slice(costPrefix.length) : priceLine;
+      const match = /^(?:price\s*:?\s*)?(\$\d[\d,]*\.\d{2})\.?$/i.exec(value);
+      if (match) prices.add(match[1]);
+    }
+  }
+  if (prices.size !== 1 || !prices.has(price)) return;
+  return {
+    status: 'answered',
+    reply: 'The lowest-priced match is ' + product.name + ' at ' + price + ' in the sample catalog.',
     sources: [{ key: document.key, title: document.title, url: document.path }],
   };
 }

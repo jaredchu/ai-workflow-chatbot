@@ -73,6 +73,7 @@
         "CHAT_OPENING_BUDGET_EPOCH": "2026-11-28-reset-1",
         "TURNSTILE_REQUIRED": "false",
         "KNOWLEDGE_SOURCE": "ai-search",
+        "WEBSITE_SEARCH_FOLDER_FILTERS": "true",
         "CONVERSATION_TTL_HOURS": "24",
         "MOCK_FAIL_FIRST_ATTEMPT": "false"
       }

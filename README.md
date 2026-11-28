@@ -159,8 +159,13 @@ index. Remove retired items when their pages are removed.
 For a Lantern Cove search rollback, populate a separate upload-only fallback
 instance with the sync script or the archived website Markdown. Set the live
 `SUPPORT_SEARCH` binding's `instance_name` to that fallback in `wrangler.jsonc`,
-then run `wrangler deploy --env live`. Ask about standard shipping and follow
+set `WEBSITE_SEARCH_FOLDER_FILTERS` to `false`, then run
+`wrangler deploy --env live`. Ask about standard shipping and follow
 up with “What about Alaska?” to confirm both answers cite `/shipping/`.
+
+Lantern Cove enables `WEBSITE_SEARCH_FOLDER_FILTERS` for its native website
+index. Enable it on another site after checking that a `folder` search
+selects an approved canonical product URL on that index.
 
 To restrict chat to testers, set `CHAT_ACCESS_MODE=code` and
 `TURNSTILE_REQUIRED=false`, then set the `CHAT_ACCESS_CODE` Worker secret.

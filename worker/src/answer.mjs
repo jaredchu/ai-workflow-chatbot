@@ -165,6 +165,19 @@ export function candidateQuotes(evidence) {
     .map((quote, index) => ({ id: `Q${index + 1}`, ...quote }));
 }
 
+// Pick one supporting line per requested document so selecting a comparison
+// cannot spend both of the existing quote slots on the same product.
+export function distinctQuotePair(evidence, keys, messages, domain) {
+  if (keys.length !== 2) return;
+  const weights = queryWeights(messages, domain);
+  const choices = keys.map(key => {
+    const quotes = candidateQuotes(evidence.filter(item => item.key === key));
+    return quotes.map(quote => ({ quote, rank: score(new Set(tokenize(quote.text)), weights) }))
+      .sort((a, b) => b.rank - a.rank)[0]?.quote;
+  });
+  if (choices.every(Boolean)) return choices.map((quote, index) => ({ ...quote, id: `Q${index + 1}` }));
+}
+
 // Pair the selected product’s website price with its buying advice. The
 // filename and SKU must both match; another product's advice cannot be cited.
 export function buyingQuotePair(evidence, product, playbookKey) {

@@ -6,12 +6,13 @@ import { selectProvider } from '../src/providers.mjs';
 import { catalog } from '../worker/domain/catalog.mjs';
 import { createCatalogDiscovery } from '../worker/domain/catalog-discovery.mjs';
 import { domain } from '../worker/domain/scope.mjs';
-import { productAttributeReply, storeDomain, storefrontCatalog } from '../worker/domain/store.mjs';
+import { productAttributeReply, storeDomain, storefrontCatalog, websiteProductFilters } from '../worker/domain/store.mjs';
 import { priceText, productBySku, productMarkdown, products } from '../worker/public/store/catalog.mjs';
 import { shopPages } from '../worker/public/store/shop-pages.mjs';
 import { candidateQuotes, systemPrompt, verifyStoreReply } from '../worker/src/answer.mjs';
+import { limits } from '../worker/src/config.mjs';
 import worker, { Conversation } from '../worker/src/index.mjs';
-import { createFixtureSearch, normalizeChunks } from '../worker/src/retrieval.mjs';
+import { createFixtureSearch, normalizeChunks, retrieve } from '../worker/src/retrieval.mjs';
 import { SCOPE, decideScope } from '../worker/src/scope.mjs';
 
 const publicDir = new URL('../worker/public/', import.meta.url);
@@ -760,7 +761,7 @@ for (const provider of ['mock', 'deepseek']) {
     const groups = products.filter(product => product.category === 'Storage');
     const category = await app.ask(await app.open(), 'Any storage options?');
     assert.equal(category.body.status, 'answered');
-    assert.ok(category.body.sources.length);
+    assert.equal(category.body.sources.length, 2);
     assert.ok(category.body.sources.every(source => groups.some(product => product.path === source.url)));
     const query = search.calls.at(-1).messages.at(-1).content;
     assert.ok(groups.every(product => query.includes(product.name)));
@@ -840,6 +841,164 @@ test('catalog resolution falls back when search has no evidence for the matched 
   assert.deepEqual([result.body.status, result.body.reason, result.body.sources], ['fallback', 'no_evidence', []]);
   assert.equal(search.calls.length, 1);
   assert.equal(calls.length, 0);
+});
+
+const websiteOrigin = 'https://lanterncove.jaredchu.com';
+const websiteFixture = storefrontCatalog(websiteOrigin);
+const pliers = productBySku.get('LC-TOOL-17');
+const sleeve = productBySku.get('LC-SLEEVE-18');
+const tray = productBySku.get('LC-TRAY-16');
+const lure = productBySku.get('LC-LURE-14');
+const websiteChunk = (item, id, text = productMarkdown(item), url = websiteOrigin + item.path) =>
+  ({ id, text, item: { key: url } });
+const requestRetrieval = search => search.calls.at(-1).ai_search_options.retrieval;
+
+test('resolved website products use an exact folder prefix and post-search SKU approval', async t => {
+  const provider = stubFetch(t, () => completion(JSON.stringify({ quotes: ['Q1'] })));
+  const search = searchStub(() => ({ chunks: [
+    websiteChunk(lure, 'wrong'),
+    websiteChunk(pliers, 'lookalike', 'A different product', websiteOrigin + pliers.path.slice(0, -1) + '-copy/'),
+    websiteChunk(pliers, 'pliers'),
+  ] }));
+  const app = setup({ ...live('deepseek'), STOREFRONT: 'true', STOREFRONT_ORIGIN: websiteOrigin, WEBSITE_SEARCH_FOLDER_FILTERS: 'true' },
+    { SUPPORT_SEARCH: search });
+  const result = await app.ask(await app.open(), 'Do you sell pliers?');
+  const url = websiteOrigin + pliers.path;
+  assert.ok(Buffer.byteLength(url) > 64);
+  assert.deepEqual(requestRetrieval(search), { max_num_results: 4, filters: { folder: { $eq: url.slice(0, 64) } } });
+  assert.deepEqual(result.body.sources.map(source => source.url), [pliers.path]);
+  assert.equal(search.calls.length, 1);
+  assert.equal(provider.length, 1);
+  assert.doesNotMatch(provider[0].body.messages.at(-1).content, /Silverwake|different product/);
+});
+
+test('unsafe URL prefixes disable filters before the request', () => {
+  const shared = 'https://example.test/products/' + 'a'.repeat(50);
+  const a = { key: 'a', aliases: [shared + '-a/'] };
+  const b = { key: 'b', aliases: [shared + '-b/'] };
+  assert.equal(websiteProductFilters([a, b], [a]), undefined);
+  const unicode = { key: 'c', aliases: ['x'.repeat(63) + 'é/'] };
+  assert.equal(websiteProductFilters([unicode], [unicode]), undefined);
+});
+
+test('upload-only storefronts retain a named product at rank five without a website filter', async () => {
+  const ranked = [
+    ...Array.from({ length: 4 }, (_, index) => websiteChunk(lure, index)),
+    { id: 'rank-five', text: productMarkdown(pliers), item: { key: 'shop-' + pliers.slug + '.md' } },
+  ];
+  for (const vars of [{ STOREFRONT_ORIGIN: websiteOrigin }, { WEBSITE_SEARCH_FOLDER_FILTERS: 'true' }]) {
+    const search = searchStub(request => ({ chunks: ranked.slice(0, request.ai_search_options.retrieval.max_num_results) }));
+    const app = setup({ STOREFRONT: 'true', KNOWLEDGE_SOURCE: 'ai-search', CHAT_ACCESS_CODE: 'local-sample-code', ...vars },
+      { SUPPORT_SEARCH: search });
+    const answer = await app.ask(await app.open(), 'Do you sell pliers?');
+    assert.deepEqual(requestRetrieval(search), { max_num_results: 12 });
+    assert.deepEqual(answer.body.sources.map(source => source.url), [pliers.path]);
+    assert.equal(search.calls.length, 1);
+  }
+});
+
+test('comparisons use two folder prefixes and require both cited products', async t => {
+  const provider = stubFetch(t, () => completion(JSON.stringify({ quotes: ['Q1'] })));
+  const repeated = Array.from({ length: 4 }, (_, index) => websiteChunk(sleeve, 'sleeve-' + index,
+    productMarkdown(sleeve), websiteOrigin + (index % 2 ? sleeve.path : sleeve.path.slice(0, -1))));
+  const search = searchStub((request, count) => ({ chunks: [
+    ...repeated, ...(count === 1 ? [websiteChunk(tray, 'tray')] : []),
+  ].slice(0, request.ai_search_options.retrieval.max_num_results) }));
+  const app = setup({ ...live('deepseek'), STOREFRONT: 'true', STOREFRONT_ORIGIN: websiteOrigin, WEBSITE_SEARCH_FOLDER_FILTERS: 'true' },
+    { SUPPORT_SEARCH: search });
+  const question = 'Compare the Harbor Rod Sleeve and the Camp Cove Tackle Tray';
+  const comparison = await app.ask(await app.open(), question);
+  assert.equal(comparison.body.status, 'answered');
+  assert.deepEqual(comparison.body.sources.map(source => source.url), [sleeve.path, tray.path]);
+  const options = requestRetrieval(search);
+  assert.equal(options.max_num_results, 12);
+  assert.deepEqual(options.filters.folder.$in.toSorted(), [sleeve, tray].map(item => (websiteOrigin + item.path).slice(0, 64)).toSorted());
+  const incomplete = await app.ask(await app.open(), question);
+  assert.deepEqual([incomplete.body.status, incomplete.body.reason], ['fallback', 'no_evidence']);
+  const ambiguous = await app.ask(await app.open(), 'Compare Harbor and the tray.');
+  assert.equal(ambiguous.body.status, 'clarify');
+  assert.equal(search.calls.length, 2);
+  assert.equal(provider.length, 1);
+});
+
+test('broad category search finds distinct pages through rank eleven and keeps the custom slot and evidence budgets', async () => {
+  const organizer = productBySku.get('LC-BOX-06');
+  const fixture = createFixtureSearch(assets, websiteFixture, storeDomain);
+  const search = searchStub(request => fixture.search(request));
+  const query = [{ role: 'user', content: 'Cove Pocket Organizer, Camp Cove Tackle Tray, Harbor Rod Sleeve: Any storage options?' }];
+  const storage = websiteFixture.filter(entry => [organizer.sku, tray.sku, sleeve.sku].includes(entry.sku));
+  const selected = await retrieve(search, query, storage, limits, undefined, { candidateLimit: 12, diverse: true });
+  assert.deepEqual(new Set(selected.slice(0, 3).map(item => item.key)), new Set(storage.map(item => item.key)));
+  assert.deepEqual(requestRetrieval(search), { max_num_results: 12 });
+  const app = setup({ STOREFRONT: 'true', STOREFRONT_ORIGIN: websiteOrigin, WEBSITE_SEARCH_FOLDER_FILTERS: 'true',
+    KNOWLEDGE_SOURCE: 'ai-search', CHAT_ACCESS_CODE: 'local-sample-code' }, { SUPPORT_SEARCH: search });
+  const listing = await app.ask(await app.open(), 'Any storage options?');
+  assert.equal(listing.body.status, 'answered');
+  assert.equal(listing.body.sources.length, 2);
+  assert.deepEqual(requestRetrieval(search), { max_num_results: 12 });
+  const ranked = searchStub(() => ({ chunks: [
+    websiteChunk(sleeve, 'empty', '  '),
+    websiteChunk(sleeve, 'first', 'a'.repeat(1400)),
+    websiteChunk(sleeve, 'first', 'duplicate chunk ID'),
+    websiteChunk(sleeve, 'same-page', 'b'.repeat(1400), websiteOrigin + sleeve.path.slice(0, -1)),
+    websiteChunk(tray, 'tray', 'c'.repeat(1400)),
+    websiteChunk(organizer, 'organizer', 'd'.repeat(1400)),
+  ] }));
+  const customKey = 'sample-offsite.md';
+  const custom = searchStub(() => ({ chunks: [
+    websiteChunk(pliers, 'not-custom'),
+    { id: 'note', text: 'e'.repeat(1400), item: { key: customKey } },
+  ] }));
+  const evidence = await retrieve(ranked, query, storage, limits, { source: custom, catalog: [{ key: customKey, title: 'Sample note' }] },
+    { candidateLimit: 12, diverse: true, filters: { folder: { $in: storage.map(item => item.aliases[0]) } } });
+  assert.deepEqual(evidence.map(item => item.chunkId), ['first', 'tray', 'organizer', 'note']);
+  assert.deepEqual(evidence.map(item => item.label), ['S1', 'S2', 'S3', 'S4']);
+  assert.ok(evidence.every(item => item.text.length <= limits.maxChunkChars));
+  assert.equal(evidence.reduce((total, item) => total + item.text.length, 0), 4000);
+  assert.deepEqual(requestRetrieval(custom), { max_num_results: 4 });
+  const tooDeep = searchStub(() => ({ chunks: [
+    ...Array.from({ length: 12 }, (_, index) => websiteChunk(lure, index)), websiteChunk(sleeve, 'rank-13'),
+  ] }));
+  assert.deepEqual(await retrieve(tooDeep, query, storage, limits, undefined, { candidateLimit: 12, diverse: true }), []);
+});
+
+test('cheapest in a category uses the catalog price and requires evidence for that price', async t => {
+  const provider = stubFetch(t);
+  const search = searchStub((_, count) => ({ chunks: [
+    websiteChunk(tray, 'more-expensive'),
+    websiteChunk(sleeve, 'cheapest', count === 1 ? productMarkdown(sleeve) : 'The Harbor Rod Sleeve costs $10.00.\n$11.50'),
+  ] }));
+  const app = setup({ ...live('deepseek'), STOREFRONT: 'true', STOREFRONT_ORIGIN: websiteOrigin, WEBSITE_SEARCH_FOLDER_FILTERS: 'true' },
+    { SUPPORT_SEARCH: search });
+  const question = 'What’s the cheapest storage option?';
+  const answer = await app.ask(await app.open(), question);
+  assert.equal(answer.body.status, 'answered');
+  assert.match(answer.body.reply, /Harbor Rod Sleeve at \$11\.50/);
+  assert.deepEqual(answer.body.sources.map(source => source.url), [sleeve.path]);
+  assert.deepEqual(requestRetrieval(search).filters, { folder: { $eq: websiteOrigin + sleeve.path } });
+  assert.equal((await app.ask(await app.open(), question)).body.status, 'fallback');
+  assert.equal((await app.ask(await app.open(), 'Cheapest option?')).body.status, 'clarify');
+  assert.equal(search.calls.length, 2);
+  assert.equal(provider.length, 0);
+});
+
+test('a cheapest reel or rod question excludes cheaper kits in the shared category', async () => {
+  const cheaperKit = productBySku.get('LC-BASS-01');
+  const reel = productBySku.get('LC-REEL-30');
+  const rod = productBySku.get('LC-ROD-70');
+  const search = searchStub(() => ({ chunks: [websiteChunk(cheaperKit, 'kit'), websiteChunk(reel, 'reel'), websiteChunk(rod, 'rod')] }));
+  const app = setup({ STOREFRONT: 'true', STOREFRONT_ORIGIN: websiteOrigin, WEBSITE_SEARCH_FOLDER_FILTERS: 'true',
+    KNOWLEDGE_SOURCE: 'ai-search', CHAT_ACCESS_CODE: 'local-sample-code' }, { SUPPORT_SEARCH: search });
+  for (const [type, product] of [['reel', reel], ['spinning reel', reel], ['rod', rod]]) {
+    const answer = await app.ask(await app.open(), 'What’s the cheapest ' + type + '?');
+    assert.equal(answer.body.status, 'answered');
+    assert.ok(answer.body.reply.includes(priceText(product.price)));
+    assert.deepEqual(answer.body.sources.map(source => source.url), [product.path]);
+    assert.deepEqual(requestRetrieval(search).filters, { folder: { $eq: (websiteOrigin + product.path).slice(0, 64) } });
+  }
+  const other = { ...reel, sku: 'DEMO-BAITCAST', name: 'Sample Baitcasting Reel', price: 1000 };
+  const mixedReels = createCatalogDiscovery([reel, other]);
+  assert.deepEqual(mixedReels.question('Cheapest spinning reel?').products, [reel]);
 });
 
 test('a short species answer continues buying intake instead of starting catalog discovery', async () => {
