@@ -9,7 +9,7 @@ or DeepSeek for generation.
 [Read the four-skill workflow guide](docs/workflow-guide.md) ·
 [See the deployment checks](docs/project-context.md#hosted-verification)
 
-![Fishing reel, lures, and tackle pouch on a misty harbor pier at sunrise](docs/assets/lantern-cove-cover.jpg)
+![A customer asks, “I fish from the bank. What should I get?” The robot shop assistant consults the catalog and replies, “The Bank Bass kit. No loan required.”](docs/assets/lantern-cove-shop-assistant-comic.jpg)
 
 **Lantern Cove Tackle** is a fictional shop with 18 products, five shop
 information pages, and a browser-local cart. Ask what standard shipping
