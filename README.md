@@ -127,7 +127,8 @@ index. Remove retired items when their pages are removed.
 For a Lantern Cove search rollback, set the live `SUPPORT_SEARCH` binding's
 `instance_name` to `tackle-shop-expanded` in `wrangler.jsonc`, then run
 `wrangler deploy --env live`. That upload-only instance holds the previous
-23 site-derived documents, and its shipping key resolves to `/shipping/`.
+23 site-derived documents. Ask about standard shipping and follow up with
+“What about Alaska?” to confirm both answers still cite `/shipping/`.
 
 To restrict chat to testers, set `CHAT_ACCESS_MODE=code` and
 `TURNSTILE_REQUIRED=false`, then set the `CHAT_ACCESS_CODE` Worker secret.

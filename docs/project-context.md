@@ -71,6 +71,24 @@ index.
 
 ## Hosted verification
 
+### Native website search
+
+[Source `700f687`](https://github.com/jaredchu/ai-workflow-chatbot/commit/700f687da4cae97fcbcfe1e7f1a84673c0b1e075)
+deployed as Worker version `84014879-5f08-444c-976c-b9189dc39818` with 100% of
+production traffic. The `lanterncove-website` instance crawled all 23
+catalog and policy URLs from the sitemap using the `.index-content`
+selector. Its canonical item keys map to the existing citation manifest.
+
+The public browser chat gave the sample $6.95 standard shipping rate, then
+answered “Thanks! What about Alaska?” with the contiguous-U.S. policy and
+explained that the sample gives no Alaska rates or timelines. Both answers
+cited the [shipping page](https://lanterncove.jaredchu.com/shipping/), which
+returned HTTP 200 with its own canonical URL. The protected worker also
+cited the Bank Bass kit and refused counting. All 57 tests passed.
+
+The previous `tackle-shop-expanded` instance holds 23 website-derived
+uploads for rollback. The inventory contained zero off-site documents.
+
 ### Challenge-free public chat
 
 [Source `582d05e`](https://github.com/jaredchu/ai-workflow-chatbot/commit/582d05e5088ef8bdbe435eadaf0717c01c9fb626)
