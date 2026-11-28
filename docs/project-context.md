@@ -25,9 +25,9 @@ integration on the author's CV is a separate project.
   script. Map citations to product pages.
 - Keep demo cart state in the browser. Present a confirmation for the exact
   catalog SKU and quantity before an assistant action changes the cart.
-- Default live chat to access-code mode, with Turnstile available for public
-  access. Require per-IP rate limiting and a shared daily upstream budget.
-  Select DeepSeek V4.1 Flash as the live default.
+- Use Turnstile for public chat and retain code mode for restricted testers.
+  Require per-IP rate limiting and a shared daily upstream budget. Select
+  DeepSeek V4.1 Flash as the live default.
 
 ## Acceptance criteria
 
@@ -55,8 +55,8 @@ them in a separate Cloudflare AI Search instance. The local Worker retrieved
 the $64 kit from that real index, cited its product page, and refused counting.
 Retry, replay, conversation isolation, and the live deployment dry run passed.
 The local Worker also passed with DeepSeek V4.1 Flash and the live AI Search
-index. The hosted chat uses access-code protection. Public Turnstile remains
-available for a separate setup.
+index. The live configuration uses a managed Turnstile widget scoped to the
+storefront hostname.
 
 ## Hosted verification
 

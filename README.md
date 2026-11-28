@@ -86,11 +86,15 @@ Details and acceptance checks are in the
    [Cloudflare website data source](https://developers.cloudflare.com/ai-search/configuration/data-source/website/)
 3. The live config defaults to DeepSeek V4.1 Flash (`deepseek-flash`).
    To use OpenAI, set `CHAT_PROVIDER=openai` and its exact Chat Completions
-   model ID in `CHAT_MODEL`. Set the provider secret and a strong access code.
+   model ID in `CHAT_MODEL`. Set the provider secret. For public chat,
+   create a managed Turnstile widget for your deployed hostname and set
+   `TURNSTILE_SITE_KEY`, `TURNSTILE_HOSTNAME`,
+   `TURNSTILE_REQUIRED=true`, and `CHAT_ACCESS_MODE=turnstile` in
+   `env.live.vars`.
 
    ```sh
    wrangler secret put DEEPSEEK_API_KEY --env live
-   wrangler secret put CHAT_ACCESS_CODE --env live
+   wrangler secret put TURNSTILE_SECRET_KEY --env live
    wrangler deploy --env live
    ```
 
@@ -111,12 +115,9 @@ Details and acceptance checks are in the
    page. Ask it to count from 1 to 1000 and check for a refusal, then try
    a cart confirmation.
 
-For anonymous chat, create a Turnstile widget for your deployed hostname.
-Set `TURNSTILE_SITE_KEY`, `TURNSTILE_HOSTNAME`, and
-`TURNSTILE_REQUIRED=true` under `env.live.vars`. Set the server secret
-with `wrangler secret put TURNSTILE_SECRET_KEY --env live`, then set
-`CHAT_ACCESS_MODE=turnstile` and deploy. Keep code mode to restrict chat to
-testers.
+To restrict chat to testers, set `CHAT_ACCESS_MODE=code` and
+`TURNSTILE_REQUIRED=false`, then configure the `CHAT_ACCESS_CODE`
+Worker secret. Both modes use the same rate limit and daily upstream cap.
 
 For a local test against your account's index, copy
 [the example](.dev.vars.example) to `.dev.vars.live` and run
