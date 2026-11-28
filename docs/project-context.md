@@ -73,9 +73,10 @@ Retry, replay, conversation isolation, and the live deployment dry run passed.
 The local Worker also passed with DeepSeek V4.1 Flash and the live AI Search
 index.
 
-The [same-tab chat ticket](tickets/resume-chat-across-pages.md) passed in a
-temporary Worker preview, including page navigation, reload, explicit Retry,
-restart after a lost first response, and expiry.
+The [same-tab chat ticket](tickets/resume-chat-across-pages.md) is deployed.
+The public storefront kept one chat across product, shipping, and cart pages
+and replayed a dropped reply on explicit Retry after reload. The temporary
+preview also verified restart after a lost first response and expiry.
 
 ### Open tickets
 

@@ -1,6 +1,6 @@
 # Resume chat across storefront pages and open internal links in the same tab
 
-**Status** Implemented and verified in a temporary preview · **Requested by** Project owner
+**Status** Deployed and verified · **Requested by** Project owner
 
 ## Original behavior
 
@@ -57,3 +57,14 @@ provider and catalog fixture:
   presented New chat. The preview served the updated privacy page.
 
 All 70 Node tests passed.
+
+## Production verification
+
+On 2026-11-28, [source `59aae79`](https://github.com/jaredchu/ai-workflow-chatbot/commit/59aae791488c019d45703f8fae1b8bbea1fc9abb)
+deployed as Worker version `d6f80060-d9ac-4d73-92f5-9cab8d7fb465` with 100%
+of traffic. In Chrome on [Lantern Cove](https://lanterncove.jaredchu.com/),
+the DeepSeek and AI Search chat kept one conversation across the home page,
+product citation, shipping citation, reload, and cart page. After the
+Alaska follow-up response was withheld, explicit Retry replayed the original
+turn once. The restored cart offer was read-only, and the cart still held
+one kit. The updated privacy page was live.
