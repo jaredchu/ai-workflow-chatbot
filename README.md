@@ -113,8 +113,9 @@ Details and acceptance checks are in the
    only after confirmation.
 
 For custom Markdown that lives outside the site, upload the files to a
-separate upload-only instance. When using that corpus in an application,
-wire it explicitly and approve its source IDs and citation paths.
+separate upload-only instance. Lantern Cove reserves `tackle-shop-expanded`
+for this purpose. When using that corpus in an application, wire it
+explicitly and approve its source IDs and citation paths.
 
 For a deployment without native website crawling, such as the original
 `workers.dev` demo, an upload-only instance can also serve as a storefront
@@ -124,11 +125,11 @@ fetches the published pages and uploads Markdown from their structured
 data. Use `--out <folder>` to review the files or `--upload` to refresh the
 index. Remove retired items when their pages are removed.
 
-For a Lantern Cove search rollback, set the live `SUPPORT_SEARCH` binding's
-`instance_name` to `tackle-shop-expanded` in `wrangler.jsonc`, then run
-`wrangler deploy --env live`. That upload-only instance holds the previous
-23 site-derived documents. Ask about standard shipping and follow up with
-“What about Alaska?” to confirm both answers still cite `/shipping/`.
+For a Lantern Cove search rollback, populate a separate upload-only fallback
+instance with the sync script or the archived website Markdown. Set the live
+`SUPPORT_SEARCH` binding's `instance_name` to that fallback in `wrangler.jsonc`,
+then run `wrangler deploy --env live`. Ask about standard shipping and follow
+up with “What about Alaska?” to confirm both answers cite `/shipping/`.
 
 To restrict chat to testers, set `CHAT_ACCESS_MODE=code` and
 `TURNSTILE_REQUIRED=false`, then set the `CHAT_ACCESS_CODE` Worker secret.

@@ -30,8 +30,9 @@ The LiveChatAI integration on the author's CV is a separate project.
   sitemap discovery and the `.index-content` selector. Use upload-only
   storage for any off-site Markdown corpus. Keep the page synchronization
   script for deployments without native crawling and map citations to the
-  corresponding pages. Lantern Cove retains the previous upload-only
-  `tackle-shop-expanded` corpus as the rollback target for `SUPPORT_SEARCH`.
+  corresponding pages. Lantern Cove reserves `tackle-shop-expanded` for
+  off-site Markdown. Restore website Markdown to a separate instance if a
+  search rollback is needed.
 - Keep demo cart state in the browser. Present a confirmation for the exact
   catalog SKU and quantity before an assistant action changes the cart.
 - Open the public guide without a challenge. Use per-IP edge rate limiting and
@@ -86,8 +87,12 @@ cited the [shipping page](https://lanterncove.jaredchu.com/shipping/), which
 returned HTTP 200 with its own canonical URL. The protected worker also
 cited the Bank Bass kit and refused counting. All 57 tests passed.
 
-The previous `tackle-shop-expanded` instance holds 23 website-derived
-uploads for rollback. The inventory contained zero off-site documents.
+On 2026-11-28, all 23 files in `tackle-shop-expanded` matched the published
+website export byte for byte. The original downloads were archived with
+verified SHA-256 checksums before removal. The upload-only instance is
+empty and available for off-site Markdown. After cleanup, the same Worker
+version continued to serve the 23 indexed website pages. A fresh public
+chat again cited the shipping page for both standard shipping and Alaska.
 
 ### Challenge-free public chat
 
