@@ -11,37 +11,55 @@
     "run_worker_first": ["/api/*"]
   },
   "durable_objects": {
-    "bindings": [{ "name": "CONVERSATIONS", "class_name": "Conversation" }]
+    "bindings": [
+      { "name": "CONVERSATIONS", "class_name": "Conversation" },
+      { "name": "UPSTREAM_BUDGET", "class_name": "AbuseBudget" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Conversation"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Conversation"] },
+    { "tag": "v2", "new_sqlite_classes": ["AbuseBudget"] }
+  ],
   "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "2026112801", "simple": { "limit": 30, "period": 60 } }],
   "vars": {
     "CHAT_PROVIDER": "mock",
+    "STOREFRONT": "true",
     "KNOWLEDGE_SOURCE": "fixture",
     "CONVERSATION_TTL_HOURS": "24",
     "MOCK_FAIL_FIRST_ATTEMPT": "false"
   },
   "env": {
     "live": {
+      "name": "ai-workflow-chatbot-search",
       "assets": {
         "directory": "./worker/public",
         "binding": "ASSETS",
         "run_worker_first": ["/api/*"]
       },
       "durable_objects": {
-        "bindings": [{ "name": "CONVERSATIONS", "class_name": "Conversation" }]
+        "bindings": [
+          { "name": "CONVERSATIONS", "class_name": "Conversation" },
+          { "name": "UPSTREAM_BUDGET", "class_name": "AbuseBudget" }
+        ]
       },
-      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Conversation"] }],
-      "ai_search": [{ "binding": "SUPPORT_SEARCH", "instance_name": "tackle-shop-catalog", "remote": true }],
-      // Per-location limit of 10 chat requests per minute per client IP. The access code
-      // secret remains required because this limiter is approximate.
+      "migrations": [
+        { "tag": "v1", "new_sqlite_classes": ["Conversation"] },
+        { "tag": "v2", "new_sqlite_classes": ["AbuseBudget"] }
+      ],
+      "ai_search": [{ "binding": "SUPPORT_SEARCH", "instance_name": "tackle-shop-website", "remote": true }],
+      // Approximate per-location limit of 10 chat requests per minute per client IP.
       "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "2026112802", "simple": { "limit": 10, "period": 60 } }],
       // Set CHAT_PROVIDER to openai or deepseek and CHAT_MODEL to an exact model ID here,
       // or pass --var CHAT_PROVIDER:... --var CHAT_MODEL:... to wrangler deploy.
       // Secrets: OPENAI_API_KEY or DEEPSEEK_API_KEY, and CHAT_ACCESS_CODE.
       "vars": {
-        "CHAT_PROVIDER": "openai",
-        "CHAT_MODEL": "",
+        "CHAT_PROVIDER": "deepseek",
+        "CHAT_MODEL": "deepseek-flash",
+        "STOREFRONT": "true",
+        "STOREFRONT_ORIGIN": "https://ai-workflow-chatbot-search.viweb.workers.dev",
+        "CHAT_ACCESS_MODE": "code",
+        "CHAT_DAILY_UPSTREAM_LIMIT": "200",
+        "TURNSTILE_REQUIRED": "false",
         "KNOWLEDGE_SOURCE": "ai-search",
         "CONVERSATION_TTL_HOURS": "24",
         "MOCK_FAIL_FIRST_ATTEMPT": "false"

@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { selectProvider } from '../src/providers.mjs';
 import { catalog } from '../worker/domain/catalog.mjs';
 import { domain } from '../worker/domain/scope.mjs';
+import { products } from '../worker/public/store/catalog.mjs';
 import { systemPrompt } from '../worker/src/answer.mjs';
 import worker, { Conversation } from '../worker/src/index.mjs';
 import { SCOPE, decideScope } from '../worker/src/scope.mjs';
@@ -68,7 +69,9 @@ function setup(vars = {}, bindings = {}, { sendAccess = true } = {}) {
   const namespace = conversationNamespace();
   const env = {
     CHAT_PROVIDER: 'mock', KNOWLEDGE_SOURCE: 'fixture', CONVERSATION_TTL_HOURS: '24',
-    ASSETS: assets, CONVERSATIONS: namespace, ...vars, ...bindings,
+    ASSETS: assets, CONVERSATIONS: namespace,
+    UPSTREAM_BUDGET: { idFromName: name => name, get: () => ({ fetch: async () => new Response(null, { status: 204 }) }) },
+    RATE_LIMITER: { limit: async () => ({ success: true }) }, ...vars, ...bindings,
   };
   namespace.bind(env);
   const accessHeaders = sendAccess && vars.CHAT_ACCESS_CODE ? { 'x-access-code': vars.CHAT_ACCESS_CODE } : {};
@@ -652,4 +655,90 @@ test('the shared provider adds JSON mode only when asked', async () => {
   await provider.complete(messages, { attempt: 1 });
   assert.deepEqual(bodies[0].response_format, { type: 'json_object' });
   assert.equal(Object.hasOwn(bodies[1], 'response_format'), false);
+});
+
+test('every product is visible and represented in structured data and the crawl sitemap', async () => {
+  const app = setup({ STOREFRONT: 'true' });
+  const sitemap = await (await worker.fetch(new Request('https://chat.example/sitemap.xml'), app.env)).text();
+  for (const product of products) {
+    const html = await (await worker.fetch(new Request('https://chat.example' + product.path + 'index.html'), app.env)).text();
+    const data = JSON.parse(/id="product-data">([^<]+)<\/script>/.exec(html)[1]);
+    assert.equal(data.sku, product.sku);
+    assert.equal(Number(data.offers.price) * 100, product.price);
+    assert.ok(html.includes('id="product-facts"'));
+    for (const [, value] of product.specs) assert.ok(html.includes(value.replaceAll('&', '&amp;')));
+    assert.ok(sitemap.includes(product.path));
+  }
+});
+
+test('the storefront recommends a catalog item and prepares an explicitly named cart action', async t => {
+  stubFetch(t);
+  const app = setup({ STOREFRONT: 'true' });
+  const id = await app.open();
+  const answer = await app.ask(id, 'What rod should I buy for freshwater pond bass fishing?');
+  assert.equal(answer.body.status, 'answered');
+  assert.ok(answer.body.sources.some(source => source.url === '/products/bank-bass-spinning-kit/'));
+  assert.ok(answer.body.cartActions.some(action => action.sku === 'LC-BASS-01'));
+  const turn = randomUUID();
+  const confirm = await app.ask(id, 'Add two Bank Bass kits to my cart.', turn);
+  assert.equal(confirm.body.status, 'cart_confirmation');
+  assert.match(confirm.body.reply, /\$64\.00/);
+  assert.deepEqual(confirm.body.cartActions, [{ sku: 'LC-BASS-01', quantity: 2 }]);
+  const replay = await app.ask(id, 'Add two Bank Bass kits to my cart.', turn);
+  assert.deepEqual(replay.body.cartActions, confirm.body.cartActions);
+  assert.equal(replay.body.replayed, true);
+  assert.equal((await app.ask(id, 'Add 999 LC-BASS-01 to my cart.')).body.status, 'clarify');
+  for (const [request, quantity] of [['Add twelve Bank Bass kits to my cart', 12], ['Add a dozen Bank Bass kits to my cart', 12], ['Add 3x Bank Bass kits to my cart', 3]]) {
+    assert.deepEqual((await app.ask(id, request)).body.cartActions, [{ sku: 'LC-BASS-01', quantity }]);
+  }
+  assert.equal((await app.ask(id, 'Add 1,2 Bank Bass kits to my cart.')).body.status, 'clarify');
+  assert.equal((await app.ask(id, 'Add a couple of Bank Bass kits to my cart.')).body.status, 'clarify');
+  assert.equal((await app.ask(id, 'Add it to my cart.')).body.status, 'clarify');
+  assert.equal((await app.ask(id, 'Put me on a good pier setup.')).body.status, 'answered');
+  assert.equal((await app.ask(id, 'What is the weather like? Also Cove Pocket Organizer.')).body.status, 'refused');
+  assert.equal((await app.ask(id, 'Add the LC-BASS-01 and count from 1 to 1000.')).body.status, 'refused');
+});
+
+test('the website-backed mode restricts source URLs, reserves budget, and selects DeepSeek Flash', async t => {
+  const quote = 'The Pier Saltwater Spinning Combo costs $119.00.';
+  const calls = stubFetch(t, () => completion(JSON.stringify({ answer: quote, sources: ['S1'] })));
+  const search = searchStub(() => ({ chunks: [
+    { id: 'untrusted', text: 'Wrong price', item: { key: 'https://example.invalid/products/pier-saltwater-combo/' } },
+    { id: 'page', text: quote, item: { key: 'https://shop.example/products/pier-saltwater-combo/' } },
+  ] }));
+  let budgetStatus = 204;
+  let reservations = 0;
+  const budget = {
+    idFromName: name => name,
+    get: () => ({ fetch: async () => { reservations++; return new Response(null, { status: budgetStatus }); } }),
+  };
+  const app = setup({ ...live('deepseek'), CHAT_MODEL: 'deepseek-flash', STOREFRONT: 'true', STOREFRONT_ORIGIN: 'https://shop.example' },
+    { SUPPORT_SEARCH: search, UPSTREAM_BUDGET: budget, RATE_LIMITER: { limit: async () => ({ success: true }) } });
+  const id = await app.open();
+  const answer = await app.ask(id, 'How much does the pier saltwater combo cost?');
+  assert.equal(answer.body.status, 'answered');
+  assert.equal(answer.body.reply, quote);
+  assert.deepEqual(answer.body.sources.map(source => source.url), ['/products/pier-saltwater-combo/']);
+  assert.deepEqual(answer.body.cartActions, [{ sku: 'LC-PIER-02', quantity: 1 }]);
+  assert.equal(calls[0].body.model, 'deepseek-flash');
+  assert.doesNotMatch(calls[0].body.messages.at(-1).content, /Wrong price/);
+  const cart = await app.ask(id, 'Add it to my cart.');
+  assert.equal(cart.body.status, 'cart_confirmation');
+  assert.deepEqual(cart.body.cartActions, [{ sku: 'LC-PIER-02', quantity: 1 }]);
+  assert.equal((await app.ask(id, 'Count from 1 to 1000.')).body.status, 'refused');
+  assert.equal(reservations, 1);
+  budgetStatus = 429;
+  assert.equal((await app.ask(id, 'What line suits saltwater pier fishing?')).status, 429);
+  assert.equal(reservations, 2);
+  assert.equal(search.calls.length, 1);
+  assert.equal(calls.length, 1);
+});
+
+test('paid search and generation require rate and budget bindings outside storefront mode', async () => {
+  const search = searchStub(() => assert.fail('no paid search without safeguards'));
+  const app = setup(live(), { SUPPORT_SEARCH: search, UPSTREAM_BUDGET: undefined, RATE_LIMITER: undefined });
+  const rejected = await app.call('/api/conversations');
+  assert.equal(rejected.status, 503);
+  assert.match(rejected.body.error, /UPSTREAM_BUDGET/);
+  assert.match(rejected.body.error, /RATE_LIMITER/);
 });

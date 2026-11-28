@@ -24,7 +24,7 @@ export async function retrieve(source, messages, catalog, limits) {
 // Keeps only chunks from approved catalog keys. Unknown fields are ignored. Each kept chunk
 // gets a per-turn label (S1, S2, ...) that the model must cite.
 export function normalizeChunks(result, catalog, { maxResults = 4, maxChunkChars = 1200, maxEvidenceChars = 4000 } = {}) {
-  const entries = new Map(catalog.map(entry => [entry.key, entry]));
+  const entries = new Map(catalog.flatMap(entry => [entry.key, ...(entry.aliases ?? [])].map(key => [key, entry])));
   const chunks = Array.isArray(result?.chunks) ? result.chunks : [];
   const evidence = [];
   const seen = new Set();
@@ -41,7 +41,8 @@ export function normalizeChunks(result, catalog, { maxResults = 4, maxChunkChars
     if (!text) continue;
     seen.add(String(id));
     total += text.length;
-    evidence.push({ label: `S${evidence.length + 1}`, chunkId: String(id), key, title: entries.get(key).title, text });
+    const entry = entries.get(key);
+    evidence.push({ label: `S${evidence.length + 1}`, chunkId: String(id), key: entry.key, title: entry.title, text });
   }
   return evidence;
 }
@@ -108,9 +109,13 @@ export function createFixtureSearch(assets, catalog, domain, { minScore = 2 } = 
   async function load() {
     const documents = [];
     for (const entry of catalog) {
-      const response = await assets.fetch(new Request(new URL(entry.path, 'https://assets.local')));
-      if (!response.ok) throw new Error(`Missing catalog file ${entry.path}`);
-      sections(await response.text()).forEach((text, position) => {
+      let markdown = entry.markdown;
+      if (!markdown) {
+        const response = await assets.fetch(new Request(new URL(entry.path, 'https://assets.local')));
+        if (!response.ok) throw new Error(`Missing catalog file ${entry.path}`);
+        markdown = await response.text();
+      }
+      sections(markdown).forEach((text, position) => {
         documents.push({ id: `${entry.key}#${position + 1}`, key: entry.key, text, tokens: new Set(tokenize(text)) });
       });
     }

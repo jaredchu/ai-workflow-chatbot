@@ -1,3 +1,6 @@
+import { addToCart } from './shop.mjs';
+import { productBySku } from './store/catalog.mjs';
+
 const messages = document.querySelector('#messages');
 const starter = document.querySelector('#starter');
 const examples = document.querySelector('#examples');
@@ -10,6 +13,8 @@ const retry = document.querySelector('#retry');
 const newChat = document.querySelector('#new-chat');
 const access = document.querySelector('#access');
 const accessCode = document.querySelector('#access-code');
+const verification = document.querySelector('#turnstile');
+const guide = document.querySelector('#guide');
 
 const providerLabels = { mock: 'Mock replies', openai: 'OpenAI', deepseek: 'DeepSeek' };
 const knowledgeLabels = { fixture: 'Bundled catalog', 'ai-search': 'AI Search' };
@@ -18,6 +23,10 @@ const statusNotes = { refused: 'Outside this assistant’s scope', clarify: 'Nee
 let conversationId = null;
 let failedTurn = null;
 let busy = false;
+let siteKey;
+let challengeScript;
+let challengeWidget;
+let challengeToken;
 
 class RequestError extends Error {
   constructor(message, retryable, code) {
@@ -27,7 +36,7 @@ class RequestError extends Error {
   }
 }
 
-function append(role, content, { status, sources = [] } = {}) {
+function append(role, content, { status, sources = [], cartActions = [] } = {}) {
   starter.hidden = true;
   const item = document.createElement('li');
   item.className = 'message';
@@ -61,7 +70,22 @@ function append(role, content, { status, sources = [] } = {}) {
     }
     item.append(list);
   }
+  for (const { sku, quantity } of cartActions) {
+    const product = productBySku.get(sku);
+    if (!product || !Number.isInteger(quantity) || quantity < 1 || quantity > product.stock) continue;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button assistant-add';
+    button.textContent = 'Add ' + quantity + ' × ' + product.name;
+    button.addEventListener('click', () => {
+      if (!addToCart(sku, quantity)) return;
+      button.textContent = 'Added to cart';
+      button.disabled = true;
+    });
+    item.append(button);
+  }
   messages.append(item);
+  item.scrollIntoView({ block: 'nearest' });
   return item;
 }
 
@@ -96,23 +120,80 @@ async function postJson(path, body) {
   return result;
 }
 
+function renderChallenge() {
+  if (!siteKey || challengeWidget !== undefined) return Promise.resolve();
+  verification.hidden = false;
+  challengeScript ??= new Promise((resolve, reject) => {
+    if (window.turnstile) return resolve();
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    script.addEventListener('load', resolve, { once: true });
+    script.addEventListener('error', reject, { once: true });
+    document.head.append(script);
+  }).catch(error => { challengeScript = undefined; throw error; });
+  return challengeScript.then(() => {
+    if (challengeWidget !== undefined) return;
+    challengeWidget = window.turnstile.render(verification, {
+      sitekey: siteKey,
+      action: 'shop-chat',
+      callback: token => { challengeToken = token; },
+      'expired-callback': () => { challengeToken = undefined; },
+      'error-callback': () => { challengeToken = undefined; },
+    });
+  });
+}
+
+function resetChallenge() {
+  if (challengeWidget === undefined) return;
+  challengeToken = undefined;
+  verification.hidden = false;
+  window.turnstile.reset(challengeWidget);
+}
+
+async function openConversation() {
+  await infoReady;
+  if (!siteKey) return postJson('/api/conversations', {});
+  try {
+    await renderChallenge();
+  } catch {
+    throw new RequestError('The verification check could not load. Try again.', false);
+  }
+  if (!challengeToken) throw new RequestError('Complete the verification above, then send your message.', false);
+  try {
+    const opened = await postJson('/api/conversations', { turnstileToken: challengeToken });
+    challengeToken = undefined;
+    verification.hidden = true;
+    return opened;
+  } catch (error) {
+    resetChallenge();
+    throw error;
+  }
+}
+
 async function attempt(turn) {
   const retrying = failedTurn === turn;
   setBusy(true);
   feedback.hidden = true;
   try {
     if (!conversationId) {
-      const opened = await postJson('/api/conversations', {});
+      const opened = await openConversation();
       if (typeof opened.conversationId !== 'string') throw new RequestError('The chat could not start. Retry this message.', true);
       conversationId = opened.conversationId;
     }
     const result = await postJson('/api/chat', { conversationId, turnId: turn.turnId, text: turn.text });
     if (typeof result.reply !== 'string') throw new RequestError('The reply was incomplete. Retry this message.', true);
     failedTurn = null;
-    append('assistant', result.reply, { status: result.status, sources: Array.isArray(result.sources) ? result.sources : [] });
+    append('assistant', result.reply, {
+      status: result.status,
+      sources: Array.isArray(result.sources) ? result.sources : [],
+      cartActions: Array.isArray(result.cartActions) ? result.cartActions : [],
+    });
     if (retrying) input.focus();
   } catch (error) {
-    if (error.code === 'conversation_not_found') conversationId = null;
+    if (error.code === 'conversation_not_found') {
+      conversationId = null;
+      resetChallenge();
+    }
     if (error.retryable) {
       failedTurn = turn;
       showError(error.message, true);
@@ -149,6 +230,8 @@ retry.addEventListener('click', () => {
 newChat.addEventListener('click', () => {
   if (busy) return;
   conversationId = null;
+  resetChallenge();
+  if (siteKey) verification.hidden = false;
   failedTurn = null;
   messages.replaceChildren();
   starter.hidden = false;
@@ -159,16 +242,12 @@ newChat.addEventListener('click', () => {
   input.focus();
 });
 
-fetch('/api/info').then(response => response.json()).then(info => {
+const infoReady = fetch('/api/info').then(response => response.json()).then(info => {
   document.querySelector('#provider').textContent = `Provider: ${providerLabels[info.provider] ?? info.provider}`;
   document.querySelector('#knowledge').textContent = `Knowledge: ${knowledgeLabels[info.knowledge] ?? info.knowledge}`;
-  if (info.assistant?.name) {
-    document.querySelector('#title').textContent = info.assistant.name;
-    document.title = info.assistant.name;
-  }
-  if (info.assistant?.tagline) document.querySelector('#tagline').textContent = info.assistant.tagline;
   if (Number.isInteger(info.maxTextChars)) input.maxLength = info.maxTextChars;
   access.hidden = !info.accessRequired;
+  siteKey = typeof info.turnstileSiteKey === 'string' ? info.turnstileSiteKey : undefined;
   for (const prompt of (info.samplePrompts ?? []).slice(0, 2)) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -188,3 +267,7 @@ fetch('/api/info').then(response => response.json()).then(info => {
   }
   setBusy(busy);
 }).catch(() => {});
+
+new MutationObserver(() => {
+  if (guide.open && !conversationId) void infoReady.then(renderChallenge).catch(() => {});
+}).observe(guide, { attributes: true, attributeFilter: ['open'] });

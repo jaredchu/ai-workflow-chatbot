@@ -1,6 +1,7 @@
 # Local secrets for `wrangler dev --env live`. Copy to .dev.vars.live (ignored by Git).
 # Deployed Workers use `wrangler secret put NAME --env live` instead.
 # The default `wrangler dev` needs none of these.
-OPENAI_API_KEY=
-# DEEPSEEK_API_KEY=
+DEEPSEEK_API_KEY=
+# OPENAI_API_KEY=
 CHAT_ACCESS_CODE=
+# TURNSTILE_SECRET_KEY=

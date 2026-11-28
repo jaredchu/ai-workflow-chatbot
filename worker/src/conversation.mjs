@@ -1,6 +1,8 @@
 import { ChatError } from '../../src/errors.mjs';
 import { selectProvider } from '../../src/providers.mjs';
 import { catalog } from '../domain/catalog.mjs';
+import { cartActionsForSources, catalogDetailProduct, resolveCartRequest, storefrontCatalog } from '../domain/store.mjs';
+import { reserveUpstreamBudget } from './abuse.mjs';
 import { domain } from '../domain/scope.mjs';
 import { STATUS, buildAnswerMessages, fallback, mockAnswer, verifyAnswer } from './answer.mjs';
 import { appError, assertReady, errorResponse, json, limits, readSettings } from './config.mjs';
@@ -23,6 +25,7 @@ export class Conversation {
     this.state = null;
     this.inFlight = null;
     this.fixture = null;
+    this.catalog = env.STOREFRONT === 'true' ? storefrontCatalog(env.STOREFRONT_ORIGIN) : catalog;
     this.ready = ctx.blockConcurrencyWhile(async () => {
       this.state = (await ctx.storage.get(STATE_KEY)) ?? null;
     });
@@ -93,10 +96,16 @@ export class Conversation {
 
   async answer(state, turnId, text) {
     const decision = decideScope(text, { hasContext: state.history.length > 0 }, domain);
-    if (decision.status === SCOPE.OFF_TOPIC) {
+    const store = this.env.STOREFRONT === 'true';
+    if (store && ['unrelated', 'domain', 'follow_up', 'needs_subject'].includes(decision.reason)) {
+      const cartRequest = resolveCartRequest(text, state.turns);
+      if (cartRequest) return this.commit(state, turnId, text, cartRequest, false);
+    }
+    const product = store ? catalogDetailProduct(text) : null;
+    if (decision.status === SCOPE.OFF_TOPIC && !(decision.reason === 'unrelated' && product)) {
       return this.commit(state, turnId, text, { status: STATUS.REFUSED, reply: domain.messages.refuse, sources: [] }, false);
     }
-    if (decision.status === SCOPE.CLARIFY) {
+    if (decision.status === SCOPE.CLARIFY && !product) {
       return this.commit(state, turnId, text, { status: STATUS.CLARIFY, reply: domain.messages.clarify, sources: [] }, false);
     }
 
@@ -110,12 +119,16 @@ export class Conversation {
     await this.save(pendingState);
 
     try {
+      if (settings.upstream) await reserveUpstreamBudget(this.env);
+      this.assertActive(pendingState);
       const messages = searchMessages(state.history, text, { historyMessages: limits.searchHistoryMessages });
-      const evidence = await retrieve(this.searchSource(settings), messages, catalog, limits);
+      const sources = product ? this.catalog.filter(entry => entry.sku === product.sku) : this.catalog;
+      const evidence = await retrieve(this.searchSource(settings), messages, sources, limits);
       this.assertActive(pendingState);
       if (!evidence.length) return await this.commit(pendingState, turnId, text, fallback(domain, 'no_evidence'), true);
       const raw = await this.generate(settings, { messages, evidence, history: state.history, text, attempts });
-      const result = verifyAnswer(raw, evidence, catalog, domain, limits);
+      const result = verifyAnswer(raw, evidence, this.catalog, domain, limits);
+      if (store && result.status === STATUS.ANSWERED) result.cartActions = cartActionsForSources(result.sources, this.catalog);
       return await this.commit(pendingState, turnId, text, result, true);
     } catch (error) {
       this.assertActive(pendingState);
@@ -139,7 +152,7 @@ export class Conversation {
 
   searchSource(settings) {
     if (settings.knowledge === 'ai-search') return this.env.SUPPORT_SEARCH;
-    this.fixture ??= createFixtureSearch(this.env.ASSETS, catalog, domain);
+    this.fixture ??= createFixtureSearch(this.env.ASSETS, this.catalog, domain);
     return this.fixture;
   }
 
@@ -164,6 +177,7 @@ export class Conversation {
   async commit(base, turnId, text, result, inScope) {
     this.assertActive(base);
     const stored = { status: result.status, reply: result.reply, sources: result.sources };
+    if (result.cartActions) stored.cartActions = result.cartActions;
     if (result.reason) stored.reason = result.reason;
     const next = {
       ...base,

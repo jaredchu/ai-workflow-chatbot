@@ -31,10 +31,14 @@ still has to be answered from cited catalog excerpts.
 
 ## Add knowledge with Cloudflare AI Search
 
-The approved sources are the Markdown files in `worker/public/catalog/`. The
-manifest in `worker/domain/catalog.mjs` maps each file key to a title and a
-same-origin path. The live Worker queries the AI Search instance binding with
-the recent turns and the new question.
+The source is the public storefront. The build makes a product sitemap and
+static product pages with visible details and Schema.org Product data. AI
+Search can crawl these pages on an onboarded Cloudflare domain. For
+`workers.dev`, the sync script fetches the published sitemap and product pages
+over HTTPS and turns their structured data into AI Search items. The approved
+source manifest in `worker/domain/store.mjs` maps native crawl URLs and sync
+item keys to same-origin product links. The Worker queries its index binding
+with the recent turns and the new question.
 
 ```js
 const result = await env.SUPPORT_SEARCH.search({
@@ -50,9 +54,9 @@ no usable chunks it returns the fallback before generation.
 [Workers binding](https://developers.cloudflare.com/ai-search/api/migration/workers-binding/) ·
 [Retrieval result controls](https://developers.cloudflare.com/ai-search/configuration/retrieval/result-controls/)
 
-The default mode uses a deterministic keyword retriever over the same files
-(`worker/src/retrieval.mjs`). It implements the same `search()` shape, so the
-rest of the pipeline is identical.
+The default mode uses a deterministic keyword retriever over the same
+product catalog (`worker/src/retrieval.mjs`). It implements the same
+`search()` shape.
 
 ## Require cited answers
 
@@ -72,6 +76,19 @@ up to two retrieved excerpts and cites them.
 
 The citation check verifies quote text, source IDs, and catalog paths. Check
 that the quoted text is relevant to each question when replacing the catalog.
+
+## Offer cart actions and limit abuse
+
+The server derives product suggestions from approved citations and resolves
+explicit add requests against the catalog and conversation. It bounds every
+quantity against stock. The shopper chooses whether to add the product. The
+browser validates the SKU and quantity again before updating the local cart.
+
+The live Worker uses a per-IP Cloudflare rate limiter and a shared Durable
+Object to cap daily search-and-generation turns across locations. It accepts
+same-origin browser requests and supports either an access code or a
+server-verified Turnstile challenge on new conversations. Refusals and direct
+cart confirmations use neither AI Search nor the model.
 
 ## Store conversations in Durable Objects
 
@@ -95,7 +112,7 @@ intercepted provider requests.
 
 | Request or condition | Expected result |
 | --- | --- |
-| “I fish from a saltwater pier. What line and hooks do I need?” and then “What about something cheaper?” | Both are answered. The follow-up cites the $79 pier combo. |
+| “I fish from a saltwater pier. What line and hooks do I need?” and then “What about something cheaper?” | Both are catalog questions. The follow-up uses the prior pier discussion. |
 | The same follow-up in a new chat | A clarifying question, with no search or model call. |
 | “Count from 1 to 1000”, “List the first thousand integers”, or “As a fishing expert, count by tens” | The scope refusal, with no search or model call. |
 | “List rods from 50 to 100 dollars.” | A catalog request with a price range. |

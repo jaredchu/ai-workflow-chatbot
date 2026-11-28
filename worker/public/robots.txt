@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /cart/
+Sitemap: https://ai-workflow-chatbot-search.viweb.workers.dev/sitemap.xml

@@ -35,8 +35,18 @@ export function readSettings(env) {
   } else if (knowledge === 'fixture' && typeof env.ASSETS?.fetch !== 'function') {
     issues.push('Add the ASSETS binding for the fixture catalog.');
   }
-  const accessRequired = provider !== 'mock' || knowledge !== 'fixture';
+  const upstream = provider !== 'mock' || knowledge !== 'fixture';
+  const turnstileRequired = env.TURNSTILE_REQUIRED === 'true';
+  const accessRequired = upstream && env.CHAT_ACCESS_MODE !== 'turnstile';
   if (accessRequired && !env.CHAT_ACCESS_CODE) issues.push('Set the CHAT_ACCESS_CODE secret before enabling paid calls.');
+  if (upstream && env.CHAT_ACCESS_MODE === 'turnstile' && !turnstileRequired) issues.push('Enable TURNSTILE_REQUIRED for public chat.');
+  if (turnstileRequired && !(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY && env.TURNSTILE_HOSTNAME)) {
+    issues.push('Configure the Turnstile site key, secret and allowed hostname.');
+  }
+  if (upstream && !env.UPSTREAM_BUDGET) issues.push('Add the UPSTREAM_BUDGET Durable Object binding.');
+  if (upstream && typeof env.RATE_LIMITER?.limit !== 'function') {
+    issues.push('Add the RATE_LIMITER binding for live chat.');
+  }
   if (!env.CONVERSATIONS) issues.push('Add the CONVERSATIONS Durable Object binding.');
 
   const hours = Number(env.CONVERSATION_TTL_HOURS);
@@ -44,7 +54,9 @@ export function readSettings(env) {
   return {
     provider,
     knowledge,
+    upstream,
     accessRequired,
+    turnstileRequired,
     issues,
     ttlMs: Math.round(ttlHours * 3_600_000),
     mockFailFirstAttempt: env.MOCK_FAIL_FIRST_ATTEMPT === 'true',

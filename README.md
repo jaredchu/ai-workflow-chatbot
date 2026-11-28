@@ -3,9 +3,9 @@
 A single Cloudflare Worker that answers questions from an approved document
 set and cites its sources. It runs with Durable Object conversations,
 Cloudflare AI Search retrieval, and OpenAI or DeepSeek Chat Completions. The
-sample domain is **Lantern Cove Tackle**, a fictional fishing tackle shop with
-an invented catalog. The default mode needs no keys. It retrieves from the
-bundled catalog and writes deterministic mock replies.
+sample is **Lantern Cove Tackle**, a fictional tackle shop with six detailed
+product pages, a browser-local cart, and a shopping assistant. The default mode
+uses the bundled catalog and deterministic mock replies and needs no keys.
 
 **Looking for the four-skill guide?** It is in
 [How I work with AI on a chatbot feature](docs/workflow-guide.md).
@@ -31,89 +31,106 @@ node --test
 wrangler dev
 ```
 
-Open `http://localhost:8787/`. The header shows **Provider: Mock replies** and
-**Knowledge: Bundled catalog**. Try the two sample questions, then ask
-**What about something cheaper?** after the pier question. Each answer quotes
-the catalog and links to the cited Markdown files. **New chat** starts with no
-context, so the same follow-up gets a clarifying question. To see **Retry**,
-run `wrangler dev --var MOCK_FAIL_FIRST_ATTEMPT:true`. The first attempt of
-each in-scope message then fails once.
+Open `http://localhost:8787/` and choose **Ask the guide**. Try “What tackle
+would you recommend for bass from the bank?” and “What about something
+cheaper?” Open a cited product page for its specifications and stock.
+Ask “Add two Bank Bass kits to my cart” and confirm using the button in the
+reply. Open **Cart** to change quantities or remove items. This demo stores
+the cart in the browser and ends before checkout.
 
-To host this credential-free version on Cloudflare, run `wrangler deploy`
-from the same checkout. The command deploys the Worker, assets, and its
+For a retry check, launch `wrangler dev --var MOCK_FAIL_FIRST_ATTEMPT:true`.
+Each in-scope search-and-answer turn fails once, then can be retried.
+A new chat starts with fresh conversation history.
+
+To host this credential-free version on Cloudflare, first build the pages with
+your public origin as shown below, then run `wrangler deploy` from the checkout. The command deploys the Worker, assets, and its
 Durable Object migration together.
 
 ## How a message is handled
 
-1. The Worker checks setup, the access code (live only), the rate limiter (if
-   bound), and the request size. Then it forwards the turn to the
-   conversation's Durable Object.
-2. The Durable Object classifies scope as `in_scope`, `off_topic`, or
-   `needs_clarification`. Refusals and clarifications are answered from
-   server-owned text with no search or model call.
-3. It retrieves up to 4 chunks with `SUPPORT_SEARCH.search()` (or the
-   fixture retriever) and keeps only chunks whose `item.key` is in the
-   catalog manifest. With no usable chunks, it returns the fallback.
-4. The model selects up to two exact quotes and returns their citation IDs.
-   The app verifies the quotes against the cited excerpts and renders links
-   from the catalog manifest. Unsupported text and citations trigger the
-   knowledge fallback.
-5. A successful turn is saved in one storage write. Retrying a turn ID reuses
-   the pending record. Repeating a completed turn returns the saved reply.
-   Exhausted turn IDs retain their terminal status.
+1. The Worker checks request origin, size, rate, and chat access. Public chat
+   can require a server-verified Turnstile challenge when opening each chat.
+2. The conversation checks purpose before calling upstream services. It can
+   refuse unrelated requests, clarify an ambiguous request, or offer a cart
+   action for a known product. Only the shopper's confirmation changes the
+   cart.
+3. For knowledge questions, the conversation reserves one turn from the
+   shared daily budget before searching. It accepts up to four catalog chunks
+   from AI Search or the local fixture.
+4. The model selects up to two exact quotes and citation IDs. The Worker
+   checks both and uses approved product paths for source links and the
+   corresponding cart options.
+5. Retrying uses the same turn ID. A completed turn returns the saved reply.
 
 Details and acceptance checks are in the
 [support harness guide](docs/support-harness.md).
 
 <a id="reuse-it-as-a-chatbot-starter"></a>
 
-## Deploy the live version
+## Deploy to Cloudflare
 
-The live environment (`env.live` in `wrangler.jsonc`) uses AI Search, a real
-provider, a required access code, and a rate-limit binding. Its config is
-committed without keys, account IDs, or a model.
-
-1. **Create the index.** In the Cloudflare dashboard, open **AI Search** and
-   create an instance named `tackle-shop-catalog`. Upload the six files from
-   `worker/public/catalog/` as items. Keep their file names, because each item
-   key must match a key in `worker/domain/catalog.mjs`. Wait until indexing
-   finishes, then search for `pier braid leader` in the dashboard and confirm
-   `fishing-line-guide.md` is returned. Adjust the match threshold under
-   [retrieval settings](https://developers.cloudflare.com/ai-search/configuration/retrieval/result-controls/)
-   if unrelated queries return chunks.
-   [Workers binding](https://developers.cloudflare.com/ai-search/api/migration/workers-binding/)
-2. **Choose the model.** Set `CHAT_PROVIDER` (`openai` or `deepseek`) and
-   `CHAT_MODEL` (the exact Chat Completions model ID) under `env.live.vars`,
-   or pass `--var CHAT_PROVIDER:deepseek --var CHAT_MODEL:<model-id>` to
-   `wrangler deploy`.
-3. **Add secrets.** Use a long random access code and share it only with
-   testers.
+1. Set `env.live.name` to your Worker name and `env.live.vars.STOREFRONT_ORIGIN`
+   to its public origin. Build
+   the pages, canonical links, and sitemap for that same origin.
 
    ```sh
-   wrangler secret put OPENAI_API_KEY --env live   # or DEEPSEEK_API_KEY
-   wrangler secret put CHAT_ACCESS_CODE --env live
+   STOREFRONT_ORIGIN=https://shop.example.com node scripts/build-storefront.mjs
    ```
 
-4. **Deploy and check.** Run `wrangler deploy --env live`. Open the Worker
-   URL, enter the access code, and confirm the header shows the provider and
-   **Knowledge: AI Search**. Ask the pier question and then “What about
-   something cheaper?” Open a citation from each answer. If all answers return
-   the knowledge fallback, compare the indexed item keys with the manifest.
+2. Create an AI Search instance named `tackle-shop-website`. For a domain
+   onboarded to the same Cloudflare account, choose the website data source
+   with `/sitemap.xml` and include `**/products/**`. Set the product content
+   selector to `#product-facts` so the index focuses on catalog details. For a
+   `workers.dev` address, start with an empty instance. After deploying,
+   run the site sync in step 4 to index the rendered product pages.
+   [Cloudflare website data source](https://developers.cloudflare.com/ai-search/configuration/data-source/website/)
+3. The live config defaults to DeepSeek V4.1 Flash (`deepseek-flash`).
+   To use OpenAI, set `CHAT_PROVIDER=openai` and its exact Chat Completions
+   model ID in `CHAT_MODEL`. Set the provider secret and a strong access code.
 
-If a binding, key, model, or access code is missing, the live app reports which
-setting is missing. For a local test against your real index, configure
-`.dev.vars.live` from [the example](.dev.vars.example) and run
-`wrangler dev --env live`. Its AI Search binding connects to your Cloudflare
-account while the Worker runs locally.
+   ```sh
+   wrangler secret put DEEPSEEK_API_KEY --env live
+   wrangler secret put CHAT_ACCESS_CODE --env live
+   wrangler deploy --env live
+   ```
+
+4. For the site-sync route, supply `CLOUDFLARE_ACCOUNT_ID`,
+   `CLOUDFLARE_API_TOKEN` with AI Search Edit and Run, and `AI_SEARCH_INSTANCE`
+   in your shell environment. The script fetches the deployed sitemap and
+   each product page, then uploads Markdown extracted from the page's
+   structured product data. Use `--out <folder>` instead of `--upload`
+   to review the extracted files first. Repeat the sync after changing the
+   published catalog.
+
+   ```sh
+   AI_SEARCH_INSTANCE=tackle-shop-website node scripts/sync-store-search.mjs https://shop.example.com --upload
+   ```
+
+5. Wait until AI Search has indexed the product pages. Ask the live guide
+   about the Bank Bass Spinning Kit and check that it cites the product
+   page. Ask it to count from 1 to 1000 and check for a refusal, then try
+   a cart confirmation.
+
+For anonymous chat, create a Turnstile widget for your deployed hostname.
+Set `TURNSTILE_SITE_KEY`, `TURNSTILE_HOSTNAME`, and
+`TURNSTILE_REQUIRED=true` under `env.live.vars`. Set the server secret
+with `wrangler secret put TURNSTILE_SECRET_KEY --env live`, then set
+`CHAT_ACCESS_MODE=turnstile` and deploy. Keep code mode to restrict chat to
+testers.
+
+For a local test against your account's index, copy
+[the example](.dev.vars.example) to `.dev.vars.live` and run
+`wrangler dev --env live`. The AI Search binding connects to Cloudflare.
 
 ## Adapt it to another domain
 
 - Replace `worker/domain/scope.mjs` with your assistant name, domain terms,
   follow-up terms, refusal and fallback text, and sample prompts.
-- Replace the Markdown files in `worker/public/catalog/` and list them in
-  `worker/domain/catalog.mjs` with a title and same-origin path.
-- Upload the same files to your AI Search instance and rename
-  `instance_name` in `wrangler.jsonc`.
+- Update `worker/public/store/catalog.mjs` with your products, specifications,
+  stock, and prices. Set the assistant’s cart aliases in `worker/domain/store.mjs`
+  and update the storefront template and photos.
+- Rebuild and publish the site. Recrawl or sync it into your AI Search
+  instance and set its `instance_name` in `wrangler.jsonc`.
 
 The scope engine, retrieval adapter, and provider adapter contain no
 shop-specific rules. Update the domain tables in `tests/worker-rag.test.mjs`
@@ -128,5 +145,7 @@ conversation is deleted by a Durable Object alarm after
 attempts per message. Requests are limited to 8 KB and messages to 1,000
 characters. The Worker limits new chats and messages per IP in each Cloudflare
 location. The demo allows 30 per minute and the live environment allows 10.
-Paid requests also require the access code. Live requests send the recent turns
-and retrieved excerpts to the selected provider.
+Live chat requires access-code or Turnstile verification. The Worker reserves
+a turn from a shared UTC-day budget before search or generation (200 per day
+by default). Live generation sends recent turns and retrieved excerpts to the
+selected provider.

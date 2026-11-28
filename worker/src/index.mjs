@@ -1,8 +1,9 @@
 import { domain } from '../domain/scope.mjs';
 import { appError, assertReady, errorResponse, json, limits, readSettings } from './config.mjs';
 import { Conversation } from './conversation.mjs';
+import { AbuseBudget, validateSiteOrigin, verifyTurnstile } from './abuse.mjs';
 
-export { Conversation };
+export { AbuseBudget, Conversation };
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const turnFields = new Set(['conversationId', 'turnId', 'text']);
@@ -29,6 +30,7 @@ async function route(request, env, pathname) {
       provider: settings.provider,
       knowledge: settings.knowledge,
       accessRequired: settings.accessRequired,
+      turnstileSiteKey: settings.turnstileRequired ? env.TURNSTILE_SITE_KEY : undefined,
       ready: settings.issues.length === 0,
       issues: settings.issues,
       assistant: { name: domain.name, tagline: domain.tagline },
@@ -39,6 +41,10 @@ async function route(request, env, pathname) {
   if (pathname === '/api/conversations') {
     allow(request, 'POST');
     await guard(request, env, settings);
+    if (settings.turnstileRequired) {
+      const { turnstileToken } = await readJson(request);
+      await verifyTurnstile(request, env, turnstileToken);
+    }
     const conversationId = crypto.randomUUID();
     const response = await callConversation(env, conversationId, '/init', { ttlMs: settings.ttlMs });
     if (!response.ok) return response;
@@ -59,10 +65,15 @@ function allow(request, method) {
 
 // Setup, access, and rate checks run before any storage, search, or model work.
 async function guard(request, env, settings) {
+  validateSiteOrigin(request);
   assertReady(settings);
+  await checkRate(request, env);
   if (settings.accessRequired && !(await sameSecret(request.headers.get('x-access-code') ?? '', env.CHAT_ACCESS_CODE))) {
     throw appError(401, 'access_required', 'Enter the access code for this live demo.');
   }
+}
+
+async function checkRate(request, env) {
   if (env.RATE_LIMITER) {
     let outcome;
     try {

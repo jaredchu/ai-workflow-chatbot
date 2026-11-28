@@ -20,16 +20,20 @@ integration on the author's CV is a separate project.
   conversation. Decide scope in application code before retrieval or
   generation. Require cited JSON answers and map citations to the catalog
   manifest on the server.
-- Use the same public Markdown files for the fixture retriever and the AI
-  Search index. Live mode never substitutes the mock or the fixture.
-- Require an access code and bind a rate limiter in the live environment.
-  Don't add a Deploy to Cloudflare button until the first-deploy flow is
-  verified.
+- Generate static product pages and fixture knowledge from one catalog. Index
+  the served site through a native website source or the page synchronization
+  script. Map citations to product pages.
+- Keep demo cart state in the browser. Present a confirmation for the exact
+  catalog SKU and quantity before an assistant action changes the cart.
+- Default live chat to access-code mode, with Turnstile available for public
+  access. Require per-IP rate limiting and a shared daily upstream budget.
+  Select DeepSeek V4.1 Flash as the live default.
 
 ## Acceptance criteria
 
 - Worker: isolated durable sessions, contextual follow-ups, bounded retry with
-  a stable turn ID, and citations that open the catalog files.
+  a stable turn ID, citations that open product pages, and cart confirmations
+  that wait for the shopper.
 - Unrelated requests, including counting requests in fishing wording, are
   refused without search or generation. Missing evidence or invalid citations
   produce a fallback.
@@ -44,10 +48,15 @@ integration on the author's CV is a separate project.
 The original walkthrough is locally verified.
 [Walkthrough results](walkthrough-result.md) · [Four-skill guide](workflow-guide.md)
 
-The Worker runs locally with Durable Objects and the bundled catalog. Cloudflare
-AI Search indexed the six sample catalog documents. The Worker also returned
-cited recommendations using that index and mock generation during local
-validation. Provider request formats are covered with stubs.
+The storefront preview passed desktop and mobile checks. Confirming two Bank
+Bass kits added two units and a $128 subtotal in the browser-local cart.
+A product-page sync fetched all six pages from a local Worker and indexed
+them in a separate Cloudflare AI Search instance. The local Worker retrieved
+the $64 kit from that real index, cited its product page, and refused counting.
+Retry, replay, conversation isolation, and the live deployment dry run passed.
+Generation used the mock for the remote search check. DeepSeek Flash request
+format is covered with stubs. Live DeepSeek and public Turnstile await
+credentialed verification.
 
 ## Hosted verification
 
