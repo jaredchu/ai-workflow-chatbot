@@ -1,6 +1,6 @@
 # Route plain-language catalog questions to product search
 
-**Status** Implemented locally · **Raised by** Opus and Astra
+**Status** Deployed and verified · **Raised by** Opus and Astra
 
 ## Original behavior
 
@@ -52,3 +52,18 @@ The [Worker tests](../../tests/worker-rag.test.mjs) check exact product
 citations, category eligibility, clarification without search, missing
 evidence, and existing routes. They use the catalog fixture with both the
 mock provider and stubbed DeepSeek responses.
+
+## Production verification
+
+On 2026-11-28, [source `b54088d`](https://github.com/jaredchu/ai-workflow-chatbot/commit/b54088d65eab60d3490928f11064197f40293206)
+deployed as Worker version `47f5b436-a84f-4036-b22a-5f125abe2085` with 100% of
+traffic. The public DeepSeek and AI Search chat passed these checks:
+
+- Pliers, the Silverwake set, sleeves, organizers, and the Tideglass reel
+  each cited the requested product. “Is the reel in stock?” confirmed the
+  Tideglass reel’s sample availability and cited the same page.
+- “Any storage options?” cited the Cove Pocket Organizer and Camp Cove
+  Tackle Tray. “Do you sell rods?” cited the Drift Spinning Rod.
+- “Harbor” and “Dockside” each prompted for a choice and supplied no
+  citation or cart offer. “The pliers” resolved the pending Dockside stock
+  question and cited the pliers page.

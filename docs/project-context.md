@@ -84,8 +84,9 @@ seven grounded exchanges and a shipping detour, and cited the same product
 for package and availability follow-ups.
 
 The [catalog discovery ticket](tickets/route-catalog-discovery.md) is
-implemented and tested locally. The storefront routes clear product and
-category questions to search and clarifies shared shorthand.
+deployed and verified. The public chat located five named or shorthand
+products, grounded category questions, and asked for clarification when
+shorthand could refer to more than one item.
 
 ### Open tickets
 
