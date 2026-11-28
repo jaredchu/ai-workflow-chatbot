@@ -90,12 +90,12 @@ Details and acceptance checks are in the
    STOREFRONT_ORIGIN=https://shop.example.com node scripts/build-storefront.mjs
    ```
 
-2. Create an AI Search instance named `tackle-shop-expanded`. For a domain
-   onboarded to the same Cloudflare account, choose the website data source
-   with `/sitemap.xml`. The sitemap lists products and shop information pages.
-   Set the content selector to `.index-content` to focus on page content. For a
-   `workers.dev` address, start with an empty instance. After deploying,
-   run the site sync in step 4 to index the rendered product and shop pages.
+2. Create a native website AI Search instance and set its name in the
+   `SUPPORT_SEARCH` binding. Lantern Cove uses `lanterncove-website`.
+   On a domain onboarded to your Cloudflare account, select
+   `/sitemap.xml`, include the product and policy paths, and set the
+   content selector to `.index-content`. Cloudflare crawls these pages
+   automatically.
    [Cloudflare website data source](https://developers.cloudflare.com/ai-search/configuration/data-source/website/)
 3. The live config defaults to DeepSeek V4.1 Flash (`deepseek-flash`).
    To use OpenAI, set `CHAT_PROVIDER=openai` and its exact Chat Completions
@@ -107,23 +107,27 @@ Details and acceptance checks are in the
    wrangler deploy --env live
    ```
 
-4. For the site-sync route, supply `CLOUDFLARE_ACCOUNT_ID`,
-   `CLOUDFLARE_API_TOKEN` with AI Search Edit and Run, and `AI_SEARCH_INSTANCE`
-   in your shell environment. The script fetches the deployed sitemap and
-   each catalog and shop page, then uploads Markdown extracted from its
-   structured data. Use `--out <folder>` instead of `--upload`
-   to review the extracted files first. Repeat the sync after changing the
-   published catalog. Uploading an existing key refreshes its indexed item.
-   Remove retired entries from the index when a page is removed.
-
-   ```sh
-   AI_SEARCH_INSTANCE=tackle-shop-expanded node scripts/sync-store-search.mjs https://shop.example.com --upload
-   ```
-
-5. Wait until AI Search has indexed the pages. Ask the guide about the Bank
+4. Wait until AI Search has indexed the pages. Ask the guide about the Bank
    Bass Spinning Kit and sample shipping. Open the citations for both.
    Check that counting from 1 to 1000 is refused and that the cart changes
    only after confirmation.
+
+For custom Markdown that lives outside the site, upload the files to a
+separate upload-only instance. When using that corpus in an application,
+wire it explicitly and approve its source IDs and citation paths.
+
+For a deployment without native website crawling, such as the original
+`workers.dev` demo, an upload-only instance can also serve as a storefront
+fallback. Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` with AI Search
+Edit and Run, and set `AI_SEARCH_INSTANCE` to that instance. The sync script
+fetches the published pages and uploads Markdown from their structured
+data. Use `--out <folder>` to review the files or `--upload` to refresh the
+index. Remove retired items when their pages are removed.
+
+For a Lantern Cove search rollback, set the live `SUPPORT_SEARCH` binding's
+`instance_name` to `tackle-shop-expanded` in `wrangler.jsonc`, then run
+`wrangler deploy --env live`. That upload-only instance holds the previous
+23 site-derived documents, and its shipping key resolves to `/shipping/`.
 
 To restrict chat to testers, set `CHAT_ACCESS_MODE=code` and
 `TURNSTILE_REQUIRED=false`, then set the `CHAT_ACCESS_CODE` Worker secret.

@@ -35,14 +35,15 @@ store hours. Casual replies carry no citations and use no AI Search lookup.
 
 ## Add knowledge with Cloudflare AI Search
 
-The source is the public storefront. The build makes a product sitemap and
-static product pages with visible details and Schema.org Product data. AI
-Search can crawl these pages on an onboarded Cloudflare domain. For
-`workers.dev`, the sync script fetches the published sitemap and product pages
-over HTTPS and turns their structured data into AI Search items. The approved
-source manifest in `worker/domain/store.mjs` maps native crawl URLs and sync
-item keys to same-origin product links. The Worker queries its index binding
-with the recent turns and the new question.
+Lantern Cove's AI Search instance crawls the public storefront. Cloudflare
+discovers products and policies from the sitemap, extracts the
+`.index-content` article, and indexes the crawled text. Custom documents
+outside the site can go in a separate upload-only Markdown instance.
+For a `workers.dev` deployment, the sync script is also available as a
+page-upload fallback. The approved source manifest in
+`worker/domain/store.mjs` maps native URLs and upload keys to same-origin
+links. The Worker queries its index binding with the recent turns and
+the new question.
 
 ```js
 const result = await env.SUPPORT_SEARCH.search({
@@ -55,6 +56,9 @@ The adapter reads `result.chunks` and keeps a chunk only if its `item.key` is
 in the manifest and it has an `id` and `text`. Unknown fields are ignored. It
 labels each kept chunk `S1`, `S2`, and so on, and bounds the excerpt size. With
 no usable chunks it returns the fallback before generation.
+For native website excerpts, it drops the crawler's page metadata and
+JSON-LD wrapper. Approved policy articles can use up to 2,000 characters per
+excerpt within the existing 4,000-character total.
 [Workers binding](https://developers.cloudflare.com/ai-search/api/migration/workers-binding/) ·
 [Retrieval result controls](https://developers.cloudflare.com/ai-search/configuration/retrieval/result-controls/)
 

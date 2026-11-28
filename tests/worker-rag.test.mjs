@@ -5,10 +5,12 @@ import { test } from 'node:test';
 import { selectProvider } from '../src/providers.mjs';
 import { catalog } from '../worker/domain/catalog.mjs';
 import { domain } from '../worker/domain/scope.mjs';
+import { storefrontCatalog } from '../worker/domain/store.mjs';
 import { products } from '../worker/public/store/catalog.mjs';
 import { shopPages } from '../worker/public/store/shop-pages.mjs';
 import { candidateQuotes, systemPrompt, verifyStoreReply } from '../worker/src/answer.mjs';
 import worker, { Conversation } from '../worker/src/index.mjs';
+import { normalizeChunks } from '../worker/src/retrieval.mjs';
 import { SCOPE, decideScope } from '../worker/src/scope.mjs';
 
 const publicDir = new URL('../worker/public/', import.meta.url);
@@ -898,12 +900,14 @@ test('shop policy pages appear in the sitemap and supply cited shipping answers'
 });
 
 test('live policy answers allow paraphrasing and fall back to verified quotes for an invented price', async t => {
+  const origin = 'https://shop.example';
   const shipping = shopPages.find(page => page.slug === 'shipping');
   const rates = shipping.sections.find(section => section.heading === 'Rates').paragraphs[0];
   const delivery = shipping.sections.find(section => section.heading === 'Delivery times').paragraphs[0];
   const destination = shipping.sections.find(section => section.heading === 'Destinations').paragraphs[0];
   const search = searchStub(() => ({ chunks: [
-    { id: 'shipping', item: { key: 'store-shipping.md' }, text: `# Shipping\n${rates}\n${delivery}\n${destination}` },
+    { id: 'outside', item: { key: 'https://other.example/shipping/' }, text: 'Unapproved shipping terms.' },
+    { id: 'shipping', item: { key: origin + '/shipping/' }, text: `# Shipping\n${rates}\n${delivery}\n${destination}` },
     { id: 'other', item: { key: 'store-returns.md' }, text: 'Unrelated policy.' },
   ] }));
   const alaskaWording = 'That example policy only covers the contiguous U.S. It doesn’t list an Alaska rate.';
@@ -921,7 +925,7 @@ test('live policy answers allow paraphrasing and fall back to verified quotes fo
     { quotes: [], answer: 'We ship everywhere.' },
   ];
   const calls = stubFetch(t, count => completion(JSON.stringify(replies[count - 1])));
-  const app = setup({ ...live('deepseek'), STOREFRONT: 'true' }, { SUPPORT_SEARCH: search });
+  const app = setup({ ...live('deepseek'), STOREFRONT: 'true', STOREFRONT_ORIGIN: origin }, { SUPPORT_SEARCH: search });
   const id = await app.open();
   const reply = await app.ask(id, 'what about shipping?');
   assert.equal(reply.body.status, 'answered');
@@ -930,7 +934,7 @@ test('live policy answers allow paraphrasing and fall back to verified quotes fo
   assert.deepEqual(reply.body.cartActions, []);
   const prompt = calls[0].body.messages.at(-1).content;
   assert.match(prompt, /"id":"Q1","title":"Shipping"/);
-  assert.doesNotMatch(prompt, /Unrelated policy/);
+  assert.doesNotMatch(prompt, /Unrelated policy|Unapproved shipping terms/);
   assert.deepEqual(search.calls[0].messages, [{ role: 'user', content: 'Shipping: what about shipping?' }]);
 
   assert.equal((await app.ask(id, 'Thanks!')).body.status, 'casual');
@@ -957,6 +961,35 @@ test('live policy answers allow paraphrasing and fall back to verified quotes fo
   assert.equal(refused.body.status, 'refused');
   assert.equal(calls.length, 11);
   assert.equal(search.calls.length, 7);
+});
+
+test('native website evidence keeps the complete policy and removes crawler metadata', () => {
+  const origin = 'https://shop.example';
+  const manifest = storefrontCatalog(origin);
+  const shipping = manifest.find(entry => entry.policy === 'shipping');
+  const metadata = '---\nurl: https://shop.example/shipping/\ntitle: Shipping | Lantern Cove Tackle\n---\n\n';
+  const schema = '```json\n{"@type":"WebPage","@context":"https://schema.org"}\n```';
+  const chunks = [
+    { id: 'wrapper', item: { key: origin + '/shipping/' }, text: schema },
+    { id: 'shipping', item: { key: origin + '/shipping' }, text: metadata + shipping.markdown + '\n\n' + schema },
+  ];
+  const results = normalizeChunks({ chunks }, manifest);
+  assert.equal(results.length, 1);
+  const [result] = results;
+  assert.equal(result.key, shipping.key);
+  assert.equal(result.text, shipping.markdown);
+  assert.match(result.text, /Shipping to Alaska, Hawaii, U\.S\. territories and international addresses is not described in this example\./);
+  assert.doesNotMatch(result.text, /description:|@context/);
+});
+
+test('the legacy upload key still resolves to the shipping citation for rollback', async () => {
+  const manifest = storefrontCatalog('https://shop.example');
+  const key = 'store-shipping.md';
+  const chunks = [{ id: 'shipping', item: { key }, text: 'Standard shipping costs $6.95.' }];
+  const evidence = normalizeChunks({ chunks }, manifest);
+  const result = await verifyStoreReply('{"quotes":["Q1"]}', candidateQuotes(evidence), evidence, manifest, domain);
+  assert.equal(result.status, 'answered');
+  assert.deepEqual(result.sources, [{ key, title: 'Shipping', url: '/shipping/' }]);
 });
 
 test('policy quotes are cleaned individually before they are joined', async () => {

@@ -49,7 +49,7 @@
         { "tag": "v1", "new_sqlite_classes": ["Conversation"] },
         { "tag": "v2", "new_sqlite_classes": ["AbuseBudget"] }
       ],
-      "ai_search": [{ "binding": "SUPPORT_SEARCH", "instance_name": "tackle-shop-expanded", "remote": true }],
+      "ai_search": [{ "binding": "SUPPORT_SEARCH", "instance_name": "lanterncove-website", "remote": true }],
       // Approximate per-location limit of 10 chat requests per minute per client IP.
       "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "2026112802", "simple": { "limit": 10, "period": 60 } }],
       // Set CHAT_PROVIDER to openai or deepseek and CHAT_MODEL to an exact model ID here,

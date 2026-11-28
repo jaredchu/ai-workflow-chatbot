@@ -25,9 +25,13 @@ The LiveChatAI integration on the author's CV is a separate project.
   that check fails. Let the live guide chat about everyday topics without
   catalog retrieval. Acknowledge simple greetings and thanks locally and
   keep the latest product or policy context available for the next question.
-- Generate static product and shop information pages from shared content. Index
-  the served site through a native website source or the page synchronization
-  script. Map citations to the corresponding pages.
+- Generate static product and shop information pages from shared content.
+  Use the native website source for the public catalog and policies, with
+  sitemap discovery and the `.index-content` selector. Use upload-only
+  storage for any off-site Markdown corpus. Keep the page synchronization
+  script for deployments without native crawling and map citations to the
+  corresponding pages. Lantern Cove retains the previous upload-only
+  `tackle-shop-expanded` corpus as the rollback target for `SUPPORT_SEARCH`.
 - Keep demo cart state in the browser. Present a confirmation for the exact
   catalog SKU and quantity before an assistant action changes the cart.
 - Open the public guide without a challenge. Use per-IP edge rate limiting and

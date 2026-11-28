@@ -21,9 +21,27 @@ export async function retrieve(source, messages, catalog, limits) {
   return normalizeChunks(result, catalog, limits);
 }
 
+// AI Search can add metadata before the extracted article and JSON-LD after it.
+function websiteArticle(text) {
+  const article = text.replace(/^---\r?\n(?=[A-Za-z][\w-]*:\s)[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
+  const schema = /(?:^|\r?\n)```json\r?\n([\s\S]*?)\r?\n```\s*$/.exec(article);
+  if (!schema) return article;
+  try {
+    const metadata = JSON.parse(schema[1]);
+    if (typeof metadata?.['@context'] === 'string' && /^https?:\/\/schema\.org\/?$/.test(metadata['@context'])) {
+      return article.slice(0, schema.index);
+    }
+  } catch {
+    // A fenced JSON example can be part of the article.
+  }
+  return article;
+}
+
 // Keeps only chunks from approved catalog keys. Unknown fields are ignored. Each kept chunk
 // gets a per-turn label (S1, S2, ...) that the model must cite.
-export function normalizeChunks(result, catalog, { maxResults = 4, maxChunkChars = 1200, maxEvidenceChars = 4000 } = {}) {
+export function normalizeChunks(result, catalog, {
+  maxResults = 4, maxChunkChars = 1200, maxWebsitePolicyChars = 2000, maxEvidenceChars = 4000,
+} = {}) {
   const entries = new Map(catalog.flatMap(entry => [entry.key, ...(entry.aliases ?? [])].map(key => [key, entry])));
   const chunks = Array.isArray(result?.chunks) ? result.chunks : [];
   const evidence = [];
@@ -36,12 +54,15 @@ export function normalizeChunks(result, catalog, { maxResults = 4, maxChunkChars
     if (typeof key !== 'string' || !entries.has(key)) continue;
     if ((typeof id !== 'string' && typeof id !== 'number') || seen.has(String(id))) continue;
     if (typeof chunk.text !== 'string') continue;
-    const text = chunk.text.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim()
-      .slice(0, Math.min(maxChunkChars, maxEvidenceChars - total));
+    const entry = entries.get(key);
+    const website = entry.aliases?.includes(key);
+    const content = website ? websiteArticle(chunk.text.trim()) : chunk.text;
+    const maxChars = website && entry.policy ? maxWebsitePolicyChars : maxChunkChars;
+    const text = content.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim()
+      .slice(0, Math.min(maxChars, maxEvidenceChars - total));
     if (!text) continue;
     seen.add(String(id));
     total += text.length;
-    const entry = entries.get(key);
     evidence.push({ label: `S${evidence.length + 1}`, chunkId: String(id), key: entry.key, title: entry.title, text });
   }
   return evidence;
