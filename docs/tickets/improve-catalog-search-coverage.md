@@ -1,6 +1,6 @@
 # Keep relevant catalog products in the search evidence window
 
-**Status** Implemented locally · **Raised by** Opus
+**Status** Deployed and verified · **Raised by** Opus
 
 ## Original behavior
 
@@ -65,3 +65,15 @@ A lowest-price request for an individual rod or reel excludes complete kits.
 The [Worker tests](../../tests/worker-rag.test.mjs) cover those routes,
 rank-five and rank-eleven evidence, unsafe prefixes, duplicate chunks,
 missing evidence, and search and evidence limits.
+
+## Production verification
+
+On 2026-11-28, [source `4fd1392`](https://github.com/jaredchu/ai-workflow-chatbot/commit/4fd1392237057a091b64f6c9bedf653bd633cb08)
+deployed as Worker version `ba777a42-a0a5-457c-bc31-fd0113b281f1` with 100% of
+traffic. The public DeepSeek and website AI Search chat passed these checks:
+
+- Pliers and sleeves each cited the matching product page.
+- A sleeve-and-tray comparison cited both pages. A broad Storage query
+  cited the organizer and the tray.
+- “Cheapest spinning reel” cited the Tideglass 3000 Spinning Reel at
+  $69.50. The cheapest Storage option cited the Harbor Rod Sleeve at $11.50.

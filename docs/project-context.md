@@ -89,9 +89,9 @@ products, grounded category questions, and asked for clarification when
 shorthand could refer to more than one item.
 
 The [catalog evidence ticket](tickets/improve-catalog-search-coverage.md)
-is implemented and tested locally. Resolved products can use verified
-website folder filters. Broader searches inspect a bounded candidate pool
-and give distinct products priority in the existing evidence window.
+is deployed and verified. The public chat cited exact products, cited both
+sides of a comparison, and verified the lowest-priced spinning reel and
+Storage product against their product pages.
 
 ### Open tickets
 
