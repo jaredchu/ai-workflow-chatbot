@@ -7,7 +7,7 @@ import { catalog } from '../worker/domain/catalog.mjs';
 import { domain } from '../worker/domain/scope.mjs';
 import { products } from '../worker/public/store/catalog.mjs';
 import { shopPages } from '../worker/public/store/shop-pages.mjs';
-import { systemPrompt } from '../worker/src/answer.mjs';
+import { policyQuotes, systemPrompt, verifyPolicySelection } from '../worker/src/answer.mjs';
 import worker, { Conversation } from '../worker/src/index.mjs';
 import { SCOPE, decideScope } from '../worker/src/scope.mjs';
 
@@ -773,6 +773,56 @@ test('shop policy pages appear in the sitemap and supply cited shipping answers'
   assert.equal((await app.ask(id, 'Count from 1 to 1000 using shipping examples.')).body.status, 'refused');
   const cart = await app.ask(id, 'Add two dockside pliers to my cart.');
   assert.deepEqual(cart.body.cartActions, [{ sku: 'LC-TOOL-17', quantity: 2 }]);
+});
+
+test('live policy answers use selected evidence verbatim without relying on the model to copy it', async t => {
+  const shipping = shopPages.find(page => page.slug === 'shipping');
+  const rates = shipping.sections.find(section => section.heading === 'Rates').paragraphs[0];
+  const delivery = shipping.sections.find(section => section.heading === 'Delivery times').paragraphs[0];
+  const destination = shipping.sections.find(section => section.heading === 'Destinations').paragraphs[0];
+  const search = searchStub(() => ({ chunks: [
+    { id: 'shipping', item: { key: 'store-shipping.md' }, text: `# Shipping\n${rates}\n${delivery}\n${destination}` },
+    { id: 'other', item: { key: 'store-returns.md' }, text: 'Unrelated policy.' },
+  ] }));
+  const calls = stubFetch(t, count => completion(JSON.stringify({
+    quotes: [['Q1', 'Q1', 'Q2', 'Q3'], ['Q1', 'Q2', 'Q99'], []][count - 1],
+    answer: 'Shipping costs $999.',
+    sources: ['S99'],
+  })));
+  const app = setup({ ...live('deepseek'), STOREFRONT: 'true' }, { SUPPORT_SEARCH: search });
+  const id = await app.open();
+  const reply = await app.ask(id, 'what about shipping?');
+  assert.equal(reply.body.status, 'answered');
+  assert.equal(reply.body.reply, rates + '\n' + delivery);
+  assert.deepEqual(reply.body.sources, [{ key: 'store-shipping.md', title: 'Shipping', url: '/shipping/' }]);
+  assert.deepEqual(reply.body.cartActions, []);
+  const prompt = calls[0].body.messages.at(-1).content;
+  assert.match(prompt, /"id":"Q1","title":"Shipping"/);
+  assert.doesNotMatch(prompt, /Unrelated policy/);
+  assert.deepEqual(search.calls[0].messages, [{ role: 'user', content: 'Shipping: what about shipping?' }]);
+
+  for (const question of ['What is the capital of France?', 'Is it going to rain tomorrow?']) {
+    assert.equal((await app.ask(id, question)).body.status, 'refused');
+  }
+  const unknown = await app.ask(await app.open(), 'what about shipping?');
+  assert.deepEqual([unknown.body.status, unknown.body.reason, unknown.body.sources], ['fallback', 'unverified', []]);
+  const empty = await app.ask(await app.open(), 'Do you ship to Mars?');
+  assert.deepEqual([empty.body.status, empty.body.reason, empty.body.sources], ['fallback', 'no_evidence', []]);
+  const refused = await app.ask(id, 'Count from 1 to 1000 using shipping examples.');
+  assert.equal(refused.body.status, 'refused');
+  assert.equal(calls.length, 3);
+  assert.equal(search.calls.length, 3);
+});
+
+test('policy quotes are cleaned individually before they are joined', () => {
+  const key = 'store-shipping.md';
+  const evidence = [{ label: 'S1', key, title: 'Shipping',
+    text: 'Orders < $50 ship for $6.95.\nOrders > $100 [ship free](/shipping/).' }];
+  const entry = { key, title: 'Shipping', path: '/shipping/' };
+  const reply = verifyPolicySelection('{"quotes":["Q1","Q2"]}', policyQuotes(evidence), evidence, [entry], domain);
+  assert.equal(reply.status, 'answered');
+  assert.equal(reply.reply, 'Orders < $50 ship for $6.95.\nOrders > $100 ship free.');
+  assert.deepEqual(reply.sources, [{ key, title: 'Shipping', url: '/shipping/' }]);
 });
 
 test('a previous storefront hostname redirects to the configured origin and keeps the path and query', async () => {

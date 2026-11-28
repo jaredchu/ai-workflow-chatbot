@@ -4,7 +4,7 @@ import { catalog } from '../domain/catalog.mjs';
 import { cartActionsForSources, catalogDetailProduct, resolveCartRequest, shopPageForQuestion, storeDomain, storefrontCatalog } from '../domain/store.mjs';
 import { reserveUpstreamBudget } from './abuse.mjs';
 import { domain } from '../domain/scope.mjs';
-import { STATUS, buildAnswerMessages, fallback, mockAnswer, verifyAnswer } from './answer.mjs';
+import { STATUS, buildAnswerMessages, fallback, mockAnswer, policyQuotes, verifyAnswer, verifyPolicySelection } from './answer.mjs';
 import { appError, assertReady, errorResponse, json, limits, readSettings } from './config.mjs';
 import { createFixtureSearch, retrieve, searchMessages } from './retrieval.mjs';
 import { SCOPE, decideScope } from './scope.mjs';
@@ -136,8 +136,12 @@ export class Conversation {
       const evidence = await retrieve(this.searchSource(settings), messages, sources, limits);
       this.assertActive(pendingState);
       if (!evidence.length) return await this.commit(pendingState, turnId, text, fallback(this.domain, 'no_evidence'), true);
-      const raw = await this.generate(settings, { messages, evidence, history: state.history, text, attempts });
-      const result = verifyAnswer(raw, evidence, this.catalog, this.domain, limits);
+      const quotes = shopPage && settings.provider !== 'mock' ? policyQuotes(evidence) : null;
+      if (quotes && !quotes.length) return await this.commit(pendingState, turnId, text, fallback(this.domain, 'no_evidence'), true);
+      const raw = await this.generate(settings, { messages, evidence, quotes, history: state.history, text, attempts });
+      const result = quotes
+        ? verifyPolicySelection(raw, quotes, evidence, this.catalog, this.domain, limits)
+        : verifyAnswer(raw, evidence, this.catalog, this.domain, limits);
       if (store && result.status === STATUS.ANSWERED) result.cartActions = cartActionsForSources(result.sources, this.catalog);
       return await this.commit(pendingState, turnId, text, result, true);
     } catch (error) {
@@ -166,7 +170,7 @@ export class Conversation {
     return this.fixture;
   }
 
-  async generate(settings, { messages, evidence, history, text, attempts }) {
+  async generate(settings, { messages, evidence, quotes, history, text, attempts }) {
     if (settings.provider === 'mock') {
       if (settings.mockFailFirstAttempt && attempts === 1) {
         throw appError(503, 'upstream_error', 'Simulated provider outage. Retry this message.', { retryable: true });
@@ -179,7 +183,7 @@ export class Conversation {
     } catch {
       throw appError(503, 'setup_required', 'Live setup is incomplete. Check CHAT_PROVIDER, CHAT_MODEL, and the provider key.');
     }
-    const prompt = buildAnswerMessages({ domain: this.domain, history, text, evidence, historyMessages: limits.promptHistoryMessages });
+    const prompt = buildAnswerMessages({ domain: this.domain, history, text, evidence, quotes, historyMessages: limits.promptHistoryMessages });
     return provider.complete(prompt, { attempt: attempts, responseFormat: 'json' });
   }
 

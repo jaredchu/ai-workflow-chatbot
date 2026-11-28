@@ -19,6 +19,9 @@ The LiveChatAI integration on the author's CV is a separate project.
   conversation. Decide scope in application code before retrieval or
   generation. Require cited JSON answers and map citations to the catalog
   manifest on the server.
+- For live shop policy answers, send the model IDs for exact sentences from
+  approved search results. Use the selected IDs to build the reply and
+  citations on the server so a paraphrase cannot invalidate a supported quote.
 - Generate static product and shop information pages from shared content. Index
   the served site through a native website source or the page synchronization
   script. Map citations to the corresponding pages.
