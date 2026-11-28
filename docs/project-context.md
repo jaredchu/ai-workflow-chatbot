@@ -233,9 +233,9 @@ three variants. The final independent review and 33 local tests passed.
 
 The [GitHub repository](https://github.com/jaredchu/ai-workflow-chatbot) is
 public. The tags `demo-start` and `demo-finished` mark the two walkthrough
-snapshots. On November 28, 2026, the guide link was verified on the following
-live pages. Those pages link to the repository README, which links to the
-four-skill guide at the top.
+snapshots. On November 28, 2026, all five live pages below were verified to
+link directly to the same [four-skill workflow guide](workflow-guide.md),
+including the new [two-index buying example](workflow-guide.md#see-both-ai-search-indexes-in-one-answer).
 
 - [CV · Writing & experiments](https://cv.jaredchu.com/#writing-experiments).
   The guide has its own entry. The LiveChatAI case study text is unchanged.
