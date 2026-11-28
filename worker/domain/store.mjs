@@ -5,12 +5,56 @@ import { domain } from './scope.mjs';
 export const storeDomain = {
   ...domain,
   purpose: 'choosing tackle and understanding Lantern Cove’s sample shop policies',
+  blockedPatterns: [...domain.blockedPatterns,
+    /^(?:(?:please|(?:can|could|would) you)\s+)*(?:solve|calculate)\b[^.!?\n]{0,40}(?:\bmath(?:ematics)?\b|\d)/i],
   messages: {
     ...domain.messages,
-    refuse: 'I can help with Lantern Cove’s tackle and sample shop policies. Ask about gear, shipping, returns, or privacy.',
-    fallback: 'I couldn’t find that in the sample catalog or shop information.',
+    refuse: 'I can chat and help with the shop. Tell me what you’re fishing for, or ask me about shipping or returns.',
+    fallback: 'I couldn’t find that in the shop information. A product name or a bit more detail might help.',
   },
 };
+
+const smallTalk = [
+  [/^(?:hi|hello|hey)(?: there)?$|^good (?:morning|afternoon|evening)$/, 'Hey! What are you fishing for? I can help you pick tackle or answer a shop question.'],
+  [/^how are you(?: doing)?$/, 'I’m here and happy to chat. How’s your day going?'],
+  [/^(?:(?:great|okay|ok|hey),? )?(?:thanks(?: a lot| so much| for (?:your|the) help)?|thank you(?: so much)?|cheers|thx|ty)$/, 'You’re welcome! Let me know if you want a hand with anything else.'],
+  [/^what can you (?:do|help(?: me)? with)$/, 'I can help you pick tackle for where you fish, compare gear, and answer questions about the shop. What are you looking for?'],
+  [/^(?:great|perfect|awesome|okay|ok|nice|cool|got it|that helps|(?:i )?appreciate it)$/, 'Glad to help.'],
+];
+
+export function storefrontSmallTalk(text) {
+  const normalized = text.toLowerCase().replace(/[.!?]+$/, '').trim().replace(/\s+/g, ' ');
+  const match = smallTalk.find(([pattern]) => pattern.test(normalized));
+  return match && { status: 'casual', reply: match[1], sources: [] };
+}
+
+export function previousStoreTurn(turns) {
+  return turns.findLast(turn => turn.result && turn.result.status !== 'casual')?.result;
+}
+
+export function storefrontSubject(text) {
+  let subject = text;
+  let prefix = /^([^.!?,]+)[.!?,]+\s*/.exec(subject);
+  while (prefix && storefrontSmallTalk(prefix[1])) {
+    subject = subject.slice(prefix[0].length);
+    prefix = /^([^.!?,]+)[.!?,]+\s*/.exec(subject);
+  }
+  return subject || text;
+}
+
+const cartChange = /\b(?:add(?:s|ed|ing)?|put(?:s|ting)?|plac(?:e|es|ed|ing)|remov(?:e|es|ed|ing)|empty|clear|update)\b[^!?\n]{0,120}\bcart\b/i;
+const cartState = /\b(?:your|the) cart (?:has been|is now|was) (?:updated|cleared|emptied)\b|\b(?:is|are|now|already) in (?:your|the) cart\b/i;
+const impliedCartChange = /^added[.!]?$|\b(?:i(?:['’]ve| have| just) (?:added|put|placed|removed|ordered)|(?:i['’]ll|i will|let me|shall i|want me to|would you like me to|can i) (?:add|put|place|remove|order))\b/i;
+
+export function mentionsCartChange(text) {
+  return cartChange.test(text) || cartState.test(text) || impliedCartChange.test(text);
+}
+
+export function acceptedStoreOffer(text, reply) {
+  if (!/^(?:yes|yeah|yep|sure|please do)(?:,? please)?[.!]*$/i.test(text)) return;
+  const question = /(?:^|[.!?]\s+|\n)([^.!?\n]+\?)\s*$/.exec(reply)?.[1].trim();
+  if (question && !mentionsCartChange(question)) return question;
+}
 
 export function shopPageMarkdown(page) {
   return ['# ' + page.title, '## Overview', page.summary,
@@ -19,7 +63,7 @@ export function shopPageMarkdown(page) {
 }
 
 const policyQuestions = [
-  ['privacy', /\b(?:privacy|personal data|personal information|cookies?|chat history|delete (?:my )?(?:chat|data)|stor(?:e|ed|es|ing) (?:my )?(?:chats?|messages?))\b/i],
+  ['privacy', /^cookies?[?.!]*$|\b(?:privacy|personal data|personal information|browser cookies?|use cookies?|cookies? on (?:this|the) site|chat history|delete (?:my )?(?:chat|data)|stor(?:e|ed|es|ing) (?:my )?(?:chats?|messages?))\b/i],
   ['returns', /\b(?:return policy|returns?|refunds?|exchanges?|warranty|damaged (?:item|order))\b/i],
   ['shipping', /\b(?:ship(?:ping|ped|s)?|deliver(?:y|ies|ed)?|tracking|dispatch(?:ed)?)\b/i],
   ['contact', /\b(?:contact (?:the )?(?:shop|store|you)|customer service|shop support|support email|phone number|report a bug)\b/i],
@@ -63,13 +107,13 @@ const aliases = {
   'LC-RIG-02': ['pier tackle set', 'terminal tackle set'],
   'LC-BOX-06': ['pocket organizer', 'cove organizer'],
   'LC-ROD-70': ['drift rod', 'drift spinning rod'],
-  'LC-REEL-30': ['tideglass reel', 'tideglass reels'],
+  'LC-REEL-30': ['tideglass', 'tideglass reel', 'tideglass reels'],
   'LC-TROUT-08': ['backwater trout kit', 'backwater trout kits'],
-  'LC-SURF-09': ['south jetty kit', 'south jetty kits'],
+  'LC-SURF-09': ['south jetty', 'south jetty kit', 'south jetty kits'],
   'LC-LEAD-15': ['clearwater leader', 'clearwater leaders'],
   'LC-MONO-10': ['dockside mono', 'dockside mono spools'],
-  'LC-JIG-13': ['mudline jigs', 'mudline jig set'],
-  'LC-LURE-14': ['silverwake minnows', 'silverwake set'],
+  'LC-JIG-13': ['mudline', 'mudline jigs', 'mudline jig set'],
+  'LC-LURE-14': ['silverwake', 'silverwake minnows', 'silverwake set'],
   'LC-PLAS-15': ['pond edge paddletail pack', 'pond edge paddletail packs'],
   'LC-TRAY-16': ['camp cove tray', 'camp cove trays'],
   'LC-TOOL-17': ['dockside pliers', 'split ring pliers'],
@@ -77,10 +121,20 @@ const aliases = {
 };
 
 const searchable = text => text.toLowerCase().replace(/[^a-z0-9-]+/g, ' ').trim();
+const productNames = new Map(products.map(product => [product.sku,
+  [product.sku, product.name, product.name + ' ' + product.sku, ...(aliases[product.sku] ?? [])].map(searchable)]));
+
 function namedProduct(text) {
   const name = searchable(text.replace(/^the\s+/i, ''));
-  return products.find(product => [product.sku, product.name, product.name + ' ' + product.sku, ...(aliases[product.sku] ?? [])]
-    .some(term => searchable(term) === name));
+  return products.find(product => productNames.get(product.sku).includes(name));
+}
+
+export function citedProductsMatch(text, sources, manifest) {
+  const selectedKeys = new Set(sources.map(source => source.key));
+  const selectedSkus = new Set(manifest.filter(entry => selectedKeys.has(entry.key)).map(entry => entry.sku));
+  const haystack = ' ' + searchable(text) + ' ';
+  return [...productNames].every(([sku, names]) =>
+    selectedSkus.has(sku) || names.every(name => !haystack.includes(' ' + name + ' ')));
 }
 
 export function catalogDetailProduct(text) {
@@ -119,7 +173,7 @@ export function resolveCartRequest(text, turns) {
   const quantity = amount ? (quantityWords[amount[1].toLowerCase()] ?? Number(amount[1])) : 1;
   let product = namedProduct(subject);
   if (!product && /^(?:it|that|this|one)$/i.test(subject)) {
-    const actions = turns.at(-1)?.result?.cartActions;
+    const actions = previousStoreTurn(turns)?.cartActions;
     if (actions?.length === 1) product = productBySku.get(actions[0].sku);
   }
   if (!product) {

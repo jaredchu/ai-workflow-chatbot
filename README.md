@@ -58,16 +58,18 @@ together.
 
 1. The Worker checks request origin, size, rate, and chat access. Public chat
    can require a server-verified Turnstile challenge when opening each chat.
-2. The conversation checks purpose before calling upstream services. It can
-   refuse unrelated requests, clarify an ambiguous request, or offer a cart
-   action for a known product. Only the shopper's confirmation changes the
-   cart.
-3. For knowledge questions, the conversation reserves one turn from the
-   shared daily budget in live mode before searching. It accepts up to four
-   excerpts from AI Search or the local fixture.
-4. The model selects up to two exact quotes and citation IDs. The Worker
-   checks both and uses approved product and policy paths for citations. Cart
-   options come from known product SKUs.
+2. The Worker refuses tasks such as counting, math problems, and coding.
+   Simple greetings get a local reply. The live guide can also chat about
+   everyday topics without searching the catalog. Only the shopper's
+   confirmation changes the cart.
+3. Before a paid chat turn the Worker reserves one turn from the daily
+   budget. For a knowledge question it accepts up to four excerpts from
+   AI Search or the local fixture.
+4. The live storefront model writes a conversational reply and selects up to
+   two supporting quotes. The Worker validates the selections, supplies
+   approved links, and checks the draft against its cited excerpts in a
+   separate model call. If the check fails, the Worker uses the verified
+   source wording. Cart options come from known product SKUs.
 5. Retrying uses the same turn ID. A completed turn returns the saved reply.
 
 Details and acceptance checks are in the

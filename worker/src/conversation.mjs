@@ -1,10 +1,16 @@
 import { ChatError } from '../../src/errors.mjs';
 import { selectProvider } from '../../src/providers.mjs';
 import { catalog } from '../domain/catalog.mjs';
-import { cartActionsForSources, catalogDetailProduct, resolveCartRequest, shopPageForQuestion, storeDomain, storefrontCatalog } from '../domain/store.mjs';
+import {
+  acceptedStoreOffer, cartActionsForSources, catalogDetailProduct, previousStoreTurn,
+  resolveCartRequest, shopPageForQuestion, storeDomain, storefrontCatalog, storefrontSmallTalk, storefrontSubject,
+} from '../domain/store.mjs';
 import { reserveUpstreamBudget } from './abuse.mjs';
 import { domain } from '../domain/scope.mjs';
-import { STATUS, buildAnswerMessages, fallback, mockAnswer, policyQuotes, verifyAnswer, verifyPolicySelection } from './answer.mjs';
+import {
+  STATUS, buildAnswerMessages, buildCasualMessages, buildDraftCheck, candidateQuotes, draftIsSupported,
+  fallback, mockAnswer, verifyAnswer, verifyCasualReply, verifyStoreReply,
+} from './answer.mjs';
 import { appError, assertReady, errorResponse, json, limits, readSettings } from './config.mjs';
 import { createFixtureSearch, retrieve, searchMessages } from './retrieval.mjs';
 import { SCOPE, decideScope } from './scope.mjs';
@@ -97,27 +103,36 @@ export class Conversation {
   }
 
   async answer(state, turnId, text) {
-    const decision = decideScope(text, { hasContext: state.history.length > 0 }, this.domain);
     const store = this.storefront;
-    if (store && ['unrelated', 'domain', 'follow_up', 'needs_subject'].includes(decision.reason)) {
-      const cartRequest = resolveCartRequest(text, state.turns);
+    const casual = store && storefrontSmallTalk(text);
+    if (casual) return this.commit(state, turnId, text, casual, false);
+    const previous = store && previousStoreTurn(state.turns);
+    const question = store ? storefrontSubject(text) : text;
+    const offer = previous?.status === STATUS.ANSWERED ? acceptedStoreOffer(question, previous.reply) : undefined;
+    const subject = offer ?? question;
+    const decision = decideScope(subject, { hasContext: state.history.length > 0 }, this.domain);
+    if (store && !offer && ['unrelated', 'domain', 'follow_up', 'needs_subject'].includes(decision.reason)) {
+      const cartRequest = resolveCartRequest(subject, state.turns);
       if (cartRequest) return this.commit(state, turnId, text, cartRequest, false);
     }
-    const product = store ? catalogDetailProduct(text) : null;
-    const previous = state.turns.at(-1)?.result;
-    const followUp = !product && ['unrelated', 'follow_up'].includes(decision.reason)
-      && previous?.status === STATUS.ANSWERED && previous.sources.length === 1;
-    const shopPage = store ? shopPageForQuestion(text, followUp ? previous.sources[0].key : undefined) : undefined;
+    const product = store ? catalogDetailProduct(subject) : null;
+    const grounded = store ? state.turns.findLast(turn => turn.result?.status === STATUS.ANSWERED)?.result : undefined;
+    const followUp = !product && ['unrelated', 'follow_up'].includes(decision.reason) && grounded?.sources.length === 1;
+    const shopPage = store ? shopPageForQuestion(subject, followUp ? grounded.sources[0].key : undefined) : undefined;
     const knownSubject = product || shopPage;
-    if (decision.status === SCOPE.OFF_TOPIC && !(decision.reason === 'unrelated' && knownSubject)) {
+    const smallTalk = store && !knownSubject && ['unrelated', 'greeting'].includes(decision.reason);
+    if (decision.status === SCOPE.OFF_TOPIC && !(decision.reason === 'unrelated' && (knownSubject || smallTalk))) {
       return this.commit(state, turnId, text, { status: STATUS.REFUSED, reply: this.domain.messages.refuse, sources: [] }, false);
     }
-    if (decision.status === SCOPE.CLARIFY && !knownSubject) {
+    if (decision.status === SCOPE.CLARIFY && !knownSubject && !smallTalk) {
       return this.commit(state, turnId, text, { status: STATUS.CLARIFY, reply: this.domain.messages.clarify, sources: [] }, false);
     }
 
     const settings = readSettings(this.env);
     assertReady(settings);
+    if (smallTalk && settings.provider === 'mock') {
+      return this.commit(state, turnId, text, { status: STATUS.REFUSED, reply: this.domain.messages.refuse, sources: [] }, false);
+    }
     const attempts = (state.pending?.attempts ?? 0) + 1;
     if (attempts > limits.maxAttempts) {
       return this.finishWithError(state, turnId, text, exhausted());
@@ -128,7 +143,13 @@ export class Conversation {
     try {
       if (settings.upstream) await reserveUpstreamBudget(this.env);
       this.assertActive(pendingState);
-      const query = shopPage ? shopPage.title + ': ' + text : text;
+      if (smallTalk) {
+        const raw = await this.complete(buildCasualMessages(state.turns, text), attempts);
+        const result = await verifyCasualReply(raw, this.catalog, this.domain,
+          (reply, evidence) => this.checkDraft(text, reply, evidence, attempts));
+        return await this.commit(pendingState, turnId, text, result, false);
+      }
+      const query = shopPage ? shopPage.title + ': ' + subject : subject;
       const messages = searchMessages(state.history, query, { historyMessages: limits.searchHistoryMessages });
       const sources = shopPage
         ? this.catalog.filter(entry => entry.policy === shopPage.slug)
@@ -136,11 +157,14 @@ export class Conversation {
       const evidence = await retrieve(this.searchSource(settings), messages, sources, limits);
       this.assertActive(pendingState);
       if (!evidence.length) return await this.commit(pendingState, turnId, text, fallback(this.domain, 'no_evidence'), true);
-      const quotes = shopPage && settings.provider !== 'mock' ? policyQuotes(evidence) : null;
+      const quotes = store && settings.provider !== 'mock' ? candidateQuotes(evidence) : null;
       if (quotes && !quotes.length) return await this.commit(pendingState, turnId, text, fallback(this.domain, 'no_evidence'), true);
       const raw = await this.generate(settings, { messages, evidence, quotes, history: state.history, text, attempts });
       const result = quotes
-        ? verifyPolicySelection(raw, quotes, evidence, this.catalog, this.domain, limits)
+        ? await verifyStoreReply(raw, quotes, evidence, this.catalog, this.domain, {
+          ...limits,
+          checkDraft: (reply, excerpts) => this.checkDraft(text, reply, excerpts, attempts),
+        })
         : verifyAnswer(raw, evidence, this.catalog, this.domain, limits);
       if (store && result.status === STATUS.ANSWERED) result.cartActions = cartActionsForSources(result.sources, this.catalog);
       return await this.commit(pendingState, turnId, text, result, true);
@@ -177,14 +201,26 @@ export class Conversation {
       }
       return mockAnswer(messages, evidence, this.domain);
     }
+    const prompt = buildAnswerMessages({ domain: this.domain, history, text, evidence, quotes, historyMessages: limits.promptHistoryMessages });
+    return this.complete(prompt, attempts);
+  }
+
+  complete(prompt, attempts) {
     let provider;
     try {
       provider = selectProvider(this.env);
     } catch {
       throw appError(503, 'setup_required', 'Live setup is incomplete. Check CHAT_PROVIDER, CHAT_MODEL, and the provider key.');
     }
-    const prompt = buildAnswerMessages({ domain: this.domain, history, text, evidence, quotes, historyMessages: limits.promptHistoryMessages });
     return provider.complete(prompt, { attempt: attempts, responseFormat: 'json' });
+  }
+
+  async checkDraft(question, reply, evidence, attempts) {
+    try {
+      return draftIsSupported(await this.complete(buildDraftCheck(question, reply, evidence), attempts));
+    } catch {
+      return false;
+    }
   }
 
   // The only write after a successful turn: history, turn cache, and pending change together.

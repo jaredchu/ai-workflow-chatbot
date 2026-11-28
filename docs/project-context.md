@@ -19,9 +19,12 @@ The LiveChatAI integration on the author's CV is a separate project.
   conversation. Decide scope in application code before retrieval or
   generation. Require cited JSON answers and map citations to the catalog
   manifest on the server.
-- For live shop policy answers, send the model IDs for exact sentences from
-  approved search results. Use the selected IDs to build the reply and
-  citations on the server so a paraphrase cannot invalidate a supported quote.
+- Let the live storefront answer in conversational language using selected
+  evidence from approved search results. Build citations on the server,
+  judge the draft in a separate model call, and use the original quotes if
+  that check fails. Let the live guide chat about everyday topics without
+  catalog retrieval. Acknowledge simple greetings and thanks locally and
+  keep the latest product or policy context available for the next question.
 - Generate static product and shop information pages from shared content. Index
   the served site through a native website source or the page synchronization
   script. Map citations to the corresponding pages.
@@ -36,9 +39,9 @@ The LiveChatAI integration on the author's CV is a separate project.
 - Worker: isolated durable sessions, contextual follow-ups, bounded retry with
   a stable turn ID, citations that open product pages, and cart confirmations
   that wait for the shopper.
-- Unrelated requests, including counting requests in fishing wording, are
-  refused without search or generation. Missing evidence or invalid citations
-  produce a fallback.
+- Explicit counting, coding, and math-task requests are refused before
+  search or generation. Small talk can use the model without retrieval.
+  Missing evidence or invalid citations produce a fallback.
 - `wrangler dev` runs with no keys. The live environment deploys after the
   documented AI Search, secret, and model setup.
 - The original walkthrough: the empty-project follow-up uses the export

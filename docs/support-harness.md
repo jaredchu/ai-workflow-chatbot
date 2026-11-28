@@ -22,12 +22,16 @@ context.
 3. **Follow-ups depend on context.** Terms such as “cheaper” and “size,” and
    question patterns such as “How long is it?”, are `in_scope` after a
    prior in-scope turn. In a fresh chat they get `needs_clarification`.
-4. **Everything else is `off_topic`.**
+4. **The live storefront can chat casually.** The Worker sends otherwise
+   unrecognized messages to the model for everyday conversation without a
+   catalog lookup. The instructions ask it to decline unrelated tasks and
+   engage naturally about the shopper’s day, hobbies, or how they’re feeling.
 
-Refusals and clarifications use server-owned text and make no search or model
-call. These keyword rules are deliberately simple. Expect some edge cases and
-add domain patterns in `blockedPatterns`. A mixed request that slips through
-still has to be answered from cited catalog excerpts.
+Explicitly blocked requests and local clarifications use server-owned text
+without a search or model call. The live chat routes an ambiguous message to
+the casual model and checks the reply alongside the original shopper message.
+This catches implied shop claims such as a short “Yes” after a question about
+store hours. Casual replies carry no citations and use no AI Search lookup.
 
 ## Add knowledge with Cloudflare AI Search
 
@@ -60,9 +64,20 @@ product catalog (`worker/src/retrieval.mjs`). It implements the same
 
 ## Require cited answers
 
-The model receives the excerpts as JSON in the user message, labeled as
-untrusted reference data. The system prompt asks for up to two exact quotes in one JSON object,
-`{"answer": "...", "sources": ["S1"]}`. The app then:
+The model receives excerpts as untrusted reference data in the user message.
+For the live storefront it writes a short conversational answer and selects
+the IDs of up to two supporting quotes, `{"answer":"...","quotes":["Q1"]}`.
+The Worker checks each ID against retrieved material from approved catalog
+entries and attaches only manifest links. If the draft is missing, too
+long, or introduces an unsupported digit-form value, named product, or
+cart claim, the Worker uses the source wording. A different model request
+checks that the remaining draft's claims are supported by the retrieved
+excerpts behind its citations, including quantities in words and conditions.
+A rejection or an unavailable check also uses the source wording. The
+second model check improves grounding but remains a model judgment.
+
+The default mock and the non-storefront harness use exact quotes with
+`{"answer":"...","sources":["S1"]}`. The app then:
 
 - retries on unreadable output, without saving the turn,
 - returns the fallback when the answer or its sources are empty,
@@ -74,8 +89,14 @@ untrusted reference data. The system prompt asks for up to two exact quotes in o
 The mock follows the same contract. It quotes the best-matching sentence from
 up to two retrieved excerpts and cites them.
 
-The citation check verifies quote text, source IDs, and catalog paths. Check
-that the quoted text is relevant to each question when replacing the catalog.
+Storefront greetings and thanks use a local reply without search or a model
+call. Subsequent questions retain the previous product or policy context.
+A greeting or acknowledgment at the start of a longer message does not
+change how the Worker routes the question.
+When the last grounded reply ends in a question, a short affirmative such
+as “Yes please” can continue that question after the scope check. Cart
+changes use the site's confirmation flow. A model draft that offers or
+claims a cart change falls back to the cited wording.
 
 ## Offer cart actions and limit abuse
 
@@ -85,9 +106,10 @@ quantity against stock. The shopper chooses whether to add the product. The
 browser validates the SKU and quantity again before updating the local cart.
 
 The live Worker uses a per-IP Cloudflare rate limiter and a shared Durable
-Object to cap daily search-and-generation turns across locations. It accepts
+Object to cap paid chat turns across locations. A storefront reply may
+use two model calls within one turn. It accepts
 same-origin browser requests and supports either an access code or a
-server-verified Turnstile challenge on new conversations. Refusals and direct
+server-verified Turnstile challenge on new conversations. Local refusals and direct
 cart confirmations use neither AI Search nor the model.
 
 ## Store conversations in Durable Objects

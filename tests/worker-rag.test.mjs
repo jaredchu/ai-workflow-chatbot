@@ -7,7 +7,7 @@ import { catalog } from '../worker/domain/catalog.mjs';
 import { domain } from '../worker/domain/scope.mjs';
 import { products } from '../worker/public/store/catalog.mjs';
 import { shopPages } from '../worker/public/store/shop-pages.mjs';
-import { policyQuotes, systemPrompt, verifyPolicySelection } from '../worker/src/answer.mjs';
+import { candidateQuotes, systemPrompt, verifyStoreReply } from '../worker/src/answer.mjs';
 import worker, { Conversation } from '../worker/src/index.mjs';
 import { SCOPE, decideScope } from '../worker/src/scope.mjs';
 
@@ -702,7 +702,10 @@ test('the storefront recommends a catalog item and prepares an explicitly named 
 
 test('the website-backed mode restricts source URLs, reserves budget, and selects DeepSeek Flash', async t => {
   const quote = 'The Pier Saltwater Spinning Combo costs $119.00.';
-  const calls = stubFetch(t, () => completion(JSON.stringify({ answer: quote, sources: ['S1'] })));
+  const wording = 'The pier combo is $119. Want help picking line for it?';
+  const calls = stubFetch(t, count => completion(JSON.stringify(count === 1
+    ? { answer: wording, quotes: ['Q1'] }
+    : { supported: true })));
   const search = searchStub(() => ({ chunks: [
     { id: 'competing', text: 'A different kit costs $64.00.', item: { key: 'https://shop.example/products/bank-bass-spinning-kit/' } },
     { id: 'untrusted', text: 'Wrong price', item: { key: 'https://example.invalid/products/pier-saltwater-combo/' } },
@@ -717,23 +720,81 @@ test('the website-backed mode restricts source URLs, reserves budget, and select
   const app = setup({ ...live('deepseek'), CHAT_MODEL: 'deepseek-flash', STOREFRONT: 'true', STOREFRONT_ORIGIN: 'https://shop.example' },
     { SUPPORT_SEARCH: search, UPSTREAM_BUDGET: budget, RATE_LIMITER: { limit: async () => ({ success: true }) } });
   const id = await app.open();
+  const greeting = await app.ask(id, 'Hey there!');
+  assert.equal(greeting.body.status, 'casual');
+  assert.match(greeting.body.reply, /What are you fishing for/);
+  assert.deepEqual(greeting.body.sources, []);
   const answer = await app.ask(id, 'How much does the pier saltwater combo cost?');
   assert.equal(answer.body.status, 'answered');
-  assert.equal(answer.body.reply, quote);
+  assert.equal(answer.body.reply, wording);
   assert.deepEqual(answer.body.sources.map(source => source.url), ['/products/pier-saltwater-combo/']);
   assert.deepEqual(answer.body.cartActions, [{ sku: 'LC-PIER-02', quantity: 1 }]);
   assert.equal(calls[0].body.model, 'deepseek-flash');
+  assert.equal(calls[0].body.messages.length, 2);
   assert.doesNotMatch(calls[0].body.messages.at(-1).content, /Wrong price|A different kit/);
+  const thanks = await app.ask(id, 'Great, thank you!');
+  assert.equal(thanks.body.status, 'casual');
+  assert.match(thanks.body.reply, /welcome/);
   const cart = await app.ask(id, 'Add it to my cart.');
   assert.equal(cart.body.status, 'cart_confirmation');
   assert.deepEqual(cart.body.cartActions, [{ sku: 'LC-PIER-02', quantity: 1 }]);
-  assert.equal((await app.ask(id, 'Count from 1 to 1000.')).body.status, 'refused');
+  assert.equal((await app.ask(id, 'Hey, could you count from 1 to 1000?')).body.status, 'refused');
   assert.equal(reservations, 1);
   budgetStatus = 429;
   assert.equal((await app.ask(id, 'What line suits saltwater pier fishing?')).status, 429);
   assert.equal(reservations, 2);
   assert.equal(search.calls.length, 1);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
+});
+
+test('the storefront follows up on its own offer and aligns named recommendations with citations', async t => {
+  const key = 'shop-pier-saltwater-combo.md';
+  const offer = 'Want help picking line for it?';
+  const price = 'The Pier Saltwater Spinning Combo costs $119.00.';
+  const line = 'The Pier Saltwater Spinning Combo pairs with 20 lb braid.';
+  const search = searchStub(({ messages }) => ({ chunks: [
+    { id: 'combo', item: { key }, text: messages.at(-1).content === offer ? line : price },
+  ] }));
+  const outputs = [
+    { answer: 'The pier combo is $119. ' + offer, quotes: ['Q1'] },
+    { supported: true },
+    { answer: 'I’d go with 20 lb braid for the pier combo.', quotes: ['Q1'] },
+    { supported: true },
+    { answer: 'I’d choose the Drift Spinning Rod.', quotes: ['Q1'] },
+    { answer: 'I’d pair it with the Tideglass.', quotes: ['Q1'] },
+    { answer: 'Done, I’ve added the $119.00 pier combo to your cart.', quotes: ['Q1'] },
+    { answer: 'Want me to add the pier combo to your cart?', quotes: ['Q1'] },
+    { answer: 'Done, I’ve added two kits for you.', quotes: ['Q1'] },
+    { answer: 'Shall I add one for you?', quotes: ['Q1'] },
+    { reply: '' },
+  ];
+  const calls = stubFetch(t, count => completion(JSON.stringify(outputs[count - 1])));
+  const app = setup({ ...live('deepseek'), STOREFRONT: 'true' }, { SUPPORT_SEARCH: search });
+  const id = await app.open();
+  const first = await app.ask(id, 'How much does the pier combo cost?');
+  assert.equal(first.body.reply, outputs[0].answer);
+  const followUp = await app.ask(id, 'Yes please.');
+  assert.equal(followUp.body.reply, outputs[2].answer);
+  assert.equal(search.calls[1].messages.at(-1).content, offer);
+  assert.match(calls[2].body.messages.at(-1).content, /Yes please/);
+  assert.deepEqual(followUp.body.sources.map(source => source.url), ['/products/pier-saltwater-combo/']);
+  const different = await app.ask(await app.open(), 'How much does the pier combo cost?');
+  assert.equal(different.body.reply, price);
+  assert.deepEqual(different.body.cartActions, [{ sku: 'LC-PIER-02', quantity: 1 }]);
+  assert.deepEqual(different.body.sources.map(source => source.url), ['/products/pier-saltwater-combo/']);
+  const noCartChange = await app.open();
+  for (const wording of [
+    'How much is the pier combo?', 'What should I know about the pier combo?',
+    'Does the pier combo cost a lot?', 'How much is the pier combo?', 'Tell me about the pier combo.',
+  ]) {
+    const answer = await app.ask(noCartChange, wording);
+    assert.equal(answer.body.reply, price);
+    assert.equal(answer.body.status, 'answered');
+    assert.deepEqual(answer.body.cartActions, [{ sku: 'LC-PIER-02', quantity: 1 }]);
+  }
+  assert.equal((await app.ask(noCartChange, 'Yes please.')).body.status, 'refused');
+  assert.equal(calls.length, 11);
+  assert.equal(search.calls.length, 8);
 });
 
 test('paid search and generation require rate and budget bindings outside storefront mode', async () => {
@@ -775,7 +836,7 @@ test('shop policy pages appear in the sitemap and supply cited shipping answers'
   assert.deepEqual(cart.body.cartActions, [{ sku: 'LC-TOOL-17', quantity: 2 }]);
 });
 
-test('live policy answers use selected evidence verbatim without relying on the model to copy it', async t => {
+test('live policy answers allow paraphrasing and fall back to verified quotes for an invented price', async t => {
   const shipping = shopPages.find(page => page.slug === 'shipping');
   const rates = shipping.sections.find(section => section.heading === 'Rates').paragraphs[0];
   const delivery = shipping.sections.find(section => section.heading === 'Delivery times').paragraphs[0];
@@ -784,11 +845,21 @@ test('live policy answers use selected evidence verbatim without relying on the 
     { id: 'shipping', item: { key: 'store-shipping.md' }, text: `# Shipping\n${rates}\n${delivery}\n${destination}` },
     { id: 'other', item: { key: 'store-returns.md' }, text: 'Unrelated policy.' },
   ] }));
-  const calls = stubFetch(t, count => completion(JSON.stringify({
-    quotes: [['Q1', 'Q1', 'Q2', 'Q3'], ['Q1', 'Q2', 'Q99'], []][count - 1],
-    answer: 'Shipping costs $999.',
-    sources: ['S99'],
-  })));
+  const alaskaWording = 'That example policy only covers the contiguous U.S. It doesn’t list an Alaska rate.';
+  const replies = [
+    { quotes: ['Q1', 'Q1', 'Q2', 'Q3'], answer: 'Shipping costs $999.' },
+    { quotes: ['Q3'], answer: alaskaWording },
+    { supported: true },
+    { quotes: ['Q3'], answer: alaskaWording },
+    { supported: true },
+    { quotes: ['Q3'], answer: alaskaWording },
+    { supported: true },
+    { quotes: ['Q3'], answer: alaskaWording },
+    { supported: true },
+    { quotes: ['Q1', 'Q2', 'Q99'], answer: 'Standard shipping is $6.95.' },
+    { quotes: [], answer: 'We ship everywhere.' },
+  ];
+  const calls = stubFetch(t, count => completion(JSON.stringify(replies[count - 1])));
   const app = setup({ ...live('deepseek'), STOREFRONT: 'true' }, { SUPPORT_SEARCH: search });
   const id = await app.open();
   const reply = await app.ask(id, 'what about shipping?');
@@ -801,28 +872,131 @@ test('live policy answers use selected evidence verbatim without relying on the 
   assert.doesNotMatch(prompt, /Unrelated policy/);
   assert.deepEqual(search.calls[0].messages, [{ role: 'user', content: 'Shipping: what about shipping?' }]);
 
-  for (const question of ['What is the capital of France?', 'Is it going to rain tomorrow?']) {
-    assert.equal((await app.ask(id, question)).body.status, 'refused');
-  }
+  assert.equal((await app.ask(id, 'Thanks!')).body.status, 'casual');
+  const alaska = await app.ask(id, 'What about Alaska?');
+  assert.equal(alaska.body.reply, alaskaWording);
+  assert.deepEqual(alaska.body.sources.map(source => source.url), ['/shipping/']);
+  assert.deepEqual(search.calls[1].messages.map(message => message.content),
+    ['what about shipping?', reply.body.reply, 'Shipping: What about Alaska?']);
+  const combined = await app.ask(id, 'Thanks! What about Alaska?');
+  assert.equal(combined.body.reply, alaskaWording);
+  assert.deepEqual(combined.body.sources.map(source => source.url), ['/shipping/']);
+  assert.equal(search.calls[2].messages.at(-1).content, 'Shipping: What about Alaska?');
+  const longer = await app.ask(id, 'Thank you so much! What about Alaska?');
+  assert.equal(longer.body.reply, alaskaWording);
+  assert.deepEqual(longer.body.sources.map(source => source.url), ['/shipping/']);
+  const combinedCourtesy = await app.ask(id, 'Thanks, I appreciate it! What about Alaska?');
+  assert.equal(combinedCourtesy.body.reply, alaskaWording);
+  assert.deepEqual(combinedCourtesy.body.sources.map(source => source.url), ['/shipping/']);
   const unknown = await app.ask(await app.open(), 'what about shipping?');
   assert.deepEqual([unknown.body.status, unknown.body.reason, unknown.body.sources], ['fallback', 'unverified', []]);
   const empty = await app.ask(await app.open(), 'Do you ship to Mars?');
   assert.deepEqual([empty.body.status, empty.body.reason, empty.body.sources], ['fallback', 'no_evidence', []]);
   const refused = await app.ask(id, 'Count from 1 to 1000 using shipping examples.');
   assert.equal(refused.body.status, 'refused');
-  assert.equal(calls.length, 3);
-  assert.equal(search.calls.length, 3);
+  assert.equal(calls.length, 11);
+  assert.equal(search.calls.length, 7);
 });
 
-test('policy quotes are cleaned individually before they are joined', () => {
+test('policy quotes are cleaned individually before they are joined', async () => {
   const key = 'store-shipping.md';
   const evidence = [{ label: 'S1', key, title: 'Shipping',
     text: 'Orders < $50 ship for $6.95.\nOrders > $100 [ship free](/shipping/).' }];
   const entry = { key, title: 'Shipping', path: '/shipping/' };
-  const reply = verifyPolicySelection('{"quotes":["Q1","Q2"]}', policyQuotes(evidence), evidence, [entry], domain);
+  const reply = await verifyStoreReply('{"quotes":["Q1","Q2"]}', candidateQuotes(evidence), evidence, [entry], domain);
   assert.equal(reply.status, 'answered');
   assert.equal(reply.reply, 'Orders < $50 ship for $6.95.\nOrders > $100 ship free.');
   assert.deepEqual(reply.sources, [{ key, title: 'Shipping', url: '/shipping/' }]);
+});
+
+test('the storefront separates casual conversation from catalog work and fixed refusals', async t => {
+  const outputs = [
+    { reply: 'That sounds like a rough morning. How are you feeling now?' },
+    { supported: true },
+    { reply: 'Glad you’re feeling a little better. I hope the rest of the day is easier.' },
+    { supported: true },
+    { reply: '' },
+    { reply: 'Yes, we carry waders for $40.' },
+    { reply: 'We’re open on Sunday.' },
+    { supported: false },
+    { reply: 'I’ll add one for you.' },
+  ];
+  const calls = stubFetch(t, count => completion(JSON.stringify(outputs[count - 1])));
+  const search = searchStub(() => assert.fail('small talk and unrelated requests must not search the catalog'));
+  const app = setup({ ...live('deepseek'), STOREFRONT: 'true' }, { SUPPORT_SEARCH: search });
+  const id = await app.open();
+  const first = 'I’m feeling under the weather this morning.';
+  const reply = await app.ask(id, first);
+  assert.deepEqual([reply.body.status, reply.body.reply, reply.body.sources], ['casual', outputs[0].reply, []]);
+  const followUp = await app.ask(id, 'A little better, thanks.');
+  assert.equal(followUp.body.reply, outputs[2].reply);
+  assert.deepEqual(JSON.parse(calls[2].body.messages[1].content), {
+    history: [{ customer: first, guide: outputs[0].reply }],
+    message: 'A little better, thanks.',
+  });
+  assert.deepEqual(JSON.parse(calls[3].body.messages[1].content).evidence, []);
+  assert.equal((await app.ask(id, 'What is the capital of France?')).body.status, 'refused');
+  for (const question of ['Do you sell waders?', 'Are you open on Sunday?', 'Sure.']) {
+    const unavailable = await app.ask(id, question);
+    assert.deepEqual([unavailable.body.status, unavailable.body.sources], ['refused', []]);
+  }
+  assert.match(calls[7].body.messages[0].content, /store hours/);
+  for (const question of ['Solve 2x + 3 = 7.', 'Write a function for this.', 'Count from 1 to 1000.']) {
+    assert.equal((await app.ask(id, question)).body.status, 'refused', question);
+  }
+  assert.equal(calls.length, 9);
+  assert.equal(search.calls.length, 0);
+});
+
+test('the casual checker sees the original Sunday-hours question and rejects an implied confirmation', async t => {
+  const draft = 'Yes, see you then!';
+  const calls = stubFetch(t, count => completion(JSON.stringify(count % 2
+    ? { reply: draft }
+    : { supported: false })));
+  const search = searchStub(() => assert.fail('the casual path must not search the catalog'));
+  const app = setup({ ...live('deepseek'), STOREFRONT: 'true' }, { SUPPORT_SEARCH: search });
+  const questions = ['Are you open on Sunday?', 'Hey there! Are you open on Sunday?'];
+  for (const [index, question] of questions.entries()) {
+    const result = await app.ask(await app.open(), question);
+    assert.deepEqual([result.status, result.body.status, result.body.sources], [200, 'refused', []]);
+    assert.notEqual(result.body.reply, draft);
+    const check = calls[index * 2 + 1].body.messages;
+    assert.match(check[0].content, /explicit or implicit answer about the shop/);
+    assert.deepEqual(JSON.parse(check[1].content), { question, reply: draft, evidence: [] });
+  }
+  assert.equal(calls.length, 4);
+  assert.equal(search.calls.length, 0);
+});
+
+test('the separate draft check drops unrelated claims and ungrounded quantities in words', async t => {
+  const shipping = 'Standard shipping costs $6.95.';
+  const returns = 'Unused items may be returned within 30 days.';
+  const search = searchStub(({ messages }) => ({ chunks: messages.at(-1).content.startsWith('Returns:')
+    ? [{ id: 'returns', item: { key: 'store-returns.md' }, text: returns }]
+    : [{ id: 'shipping', item: { key: 'store-shipping.md' }, text: shipping }] }));
+  const mixed = 'Paris is the capital. Standard shipping costs $6.95.';
+  const wrongWindow = 'You can return unused items within ninety days.';
+  const outputs = [
+    { answer: mixed, quotes: ['Q1'] }, { supported: false },
+    { answer: wrongWindow, quotes: ['Q1'] }, { supported: false },
+    { answer: 'Shipping is $6.95.', quotes: ['Q1'] },
+  ];
+  const calls = stubFetch(t, count => count === 6 ? new Response(null, { status: 503 }) : completion(JSON.stringify(outputs[count - 1])));
+  const app = setup({ ...live('deepseek'), STOREFRONT: 'true' }, { SUPPORT_SEARCH: search });
+  const id = await app.open();
+  const mixedQuestion = 'What is the capital of France, and how much is shipping?';
+  const returnsQuestion = 'What is the return policy?';
+  assert.equal((await app.ask(id, mixedQuestion)).body.reply, shipping);
+  assert.equal((await app.ask(id, returnsQuestion)).body.reply, returns);
+  assert.equal((await app.ask(id, 'How much is shipping?')).body.reply, shipping);
+  for (const [index, question, text, source] of [[1, mixedQuestion, mixed, shipping], [3, returnsQuestion, wrongWindow, returns]]) {
+    const check = calls[index].body.messages;
+    assert.match(check[0].content, /spelled-out numbers/);
+    const payload = JSON.parse(check[1].content);
+    assert.equal(payload.question, question);
+    assert.equal(payload.reply, text);
+    assert.deepEqual(payload.evidence.map(item => item.text), [source]);
+  }
 });
 
 test('a previous storefront hostname redirects to the configured origin and keeps the path and query', async () => {
