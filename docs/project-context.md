@@ -67,6 +67,25 @@ index.
 
 ## Hosted verification
 
+### Challenge-free public chat
+
+[Source `582d05e`](https://github.com/jaredchu/ai-workflow-chatbot/commit/582d05e5088ef8bdbe435eadaf0717c01c9fb626)
+deployed as Worker version `0e593523-fdf3-4e2d-a80a-5f79e62c97ac` with 100% of
+production traffic. The public browser opened chat without a code or widget.
+After a shipping question, “Thanks! What about Alaska?” received a cited
+answer explaining that the sample policy covers only the contiguous United
+States. The browser verified counting, math, and coding refusals.
+
+The production endpoint returned HTTP 403 for a cross-site request and
+HTTP 429 in a paced check with invalid requests. The initial rapid check did
+not trigger a denial, consistent with the
+[approximate edge limit](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/).
+An isolated Worker with reduced caps rejected the third opening and third
+paid turn for one visitor. The 55 tests covered concurrency, shared limits,
+IPv6 grouping, rollover, and rejection before search or model calls.
+Production has a 200-paid-turn cap and a 500-opening cap per UTC day.
+The refreshed privacy and help pages were verified in AI Search.
+
 ### Cited policy replies
 
 [Source `8ca3d28`](https://github.com/jaredchu/ai-workflow-chatbot/commit/8ca3d2809c4af5052206327c97da0f926beb8ba6)
@@ -110,7 +129,7 @@ confirmed cart and mobile layout. Production retained Turnstile, the
 ### Public Turnstile release
 
 The managed Turnstile deployment (`c988e21c-c62b-4acf-88bf-7ffb9bbbd2c8`)
-serves the public guide without an access code. Production rejected missing
+served the public guide without an access code. Production rejected missing
 and invalid tokens, Cloudflare confirmed the 10-per-minute IP limit and
 200-turn shared daily cap, and the project owner confirmed the public
 browser flow.
