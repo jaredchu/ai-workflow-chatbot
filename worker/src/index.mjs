@@ -1,7 +1,7 @@
 import { domain } from '../domain/scope.mjs';
 import { appError, assertReady, errorResponse, json, limits, readSettings } from './config.mjs';
 import { Conversation } from './conversation.mjs';
-import { AbuseBudget, validateSiteOrigin, verifyTurnstile } from './abuse.mjs';
+import { AbuseBudget, edgeClientKey, publicVisitorKey, reservePublicConversation, validateSiteOrigin, verifyTurnstile } from './abuse.mjs';
 
 export { AbuseBudget, Conversation };
 
@@ -51,6 +51,11 @@ async function route(request, env, pathname) {
       const { turnstileToken } = await readJson(request);
       await verifyTurnstile(request, env, turnstileToken);
     }
+    if (settings.publicAccess) {
+      const input = await readJson(request);
+      if (Object.keys(input).length) throw appError(400, 'invalid_request', 'Send an empty JSON object to open a chat.');
+      await reservePublicConversation(env, publicVisitorKey(request, env));
+    }
     const conversationId = crypto.randomUUID();
     const response = await callConversation(env, conversationId, '/init', { ttlMs: settings.ttlMs });
     if (!response.ok) return response;
@@ -60,7 +65,8 @@ async function route(request, env, pathname) {
     allow(request, 'POST');
     await guard(request, env, settings);
     const { conversationId, turnId, text } = validateTurn(await readJson(request));
-    return callConversation(env, conversationId, '/turn', { turnId, text });
+    const visitor = settings.publicAccess ? publicVisitorKey(request, env) : undefined;
+    return callConversation(env, conversationId, '/turn', { turnId, text, visitor });
   }
   throw appError(404, 'not_found', 'Not found.');
 }
@@ -83,7 +89,7 @@ async function checkRate(request, env) {
   if (env.RATE_LIMITER) {
     let outcome;
     try {
-      outcome = await env.RATE_LIMITER.limit({ key: request.headers.get('cf-connecting-ip') ?? 'unknown' });
+      outcome = await env.RATE_LIMITER.limit({ key: edgeClientKey(request) });
     } catch {
       throw appError(503, 'rate_limiter_unavailable', 'The chat is temporarily unavailable. Retry this message.', { retryable: true });
     }

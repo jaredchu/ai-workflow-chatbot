@@ -128,15 +128,15 @@ export const shopPages = [
       {
         heading: 'Services that process your messages',
         paragraphs: [
-          'The live guide sends the question and recent chat context to Cloudflare AI Search. It sends the question, recent chat context and retrieved excerpts to DeepSeek to generate a reply.',
+          'For a shop question, the guide sends the question and recent shop context to Cloudflare AI Search. DeepSeek receives the question and retrieved excerpts for replies and may check the draft in a second request. Casual conversation uses DeepSeek without a catalog lookup.',
           'On the live demonstration, those services are Cloudflare AI Search for retrieving catalog information and DeepSeek for generating replies. A locally run copy can instead use bundled catalog data and mock replies that send nothing to outside services.',
         ],
       },
       {
         heading: 'Abuse protection',
         paragraphs: [
-          'Before a public chat starts, Cloudflare Turnstile helps detect automated traffic, and the server validates the check result.',
-          'Turnstile loads from Cloudflare and evaluates signals from your browser to complete the check. The site also limits how many chats and messages each IP address can send in a short period and caps total daily usage across all visitors.',
+          'Anyone can open the public guide. The server limits new chats and messages by IP address and applies daily limits for starting chats and using search or the AI model.',
+          'Daily limits apply per IP address and across all visitors. IPv6 addresses on the same /64 network share limits. The chat budget stores a pseudonymous key derived from the address or its IPv6 network.',
         ],
       },
     ],
@@ -155,17 +155,10 @@ export const shopPages = [
         ],
       },
       {
-        heading: 'Verification does not appear or complete',
-        paragraphs: [
-          'If the guide asks you to complete verification, finish the Turnstile check shown above the message box and then send your message again.',
-          'If the check does not load, allow content from challenges.cloudflare.com, pause content blockers for this site and reload the page. Your unsent message stays in the message box when verification is incomplete.',
-        ],
-      },
-      {
         heading: 'Messages fail or the guide stops responding',
         paragraphs: [
           'If a message fails because of a connection problem, use the Retry button to send the same message again without creating a duplicate.',
-          'Requests can be paused briefly when too many messages are sent in a short period, or until the next UTC day when the shared daily limit is reached. Messages are limited to 1,000 characters, and each chat holds up to 30 messages.',
+          'Requests can be paused briefly when too many messages are sent in a short period, or until the next UTC day when a daily limit is reached. Messages are limited to 1,000 characters, and each chat holds up to 30 messages.',
           'Conversations are deleted after 24 hours. If the guide reports that a conversation was not found, choose New chat and ask again.',
         ],
       },

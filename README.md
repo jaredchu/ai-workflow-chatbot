@@ -56,8 +56,8 @@ together.
 
 ## How a message is handled
 
-1. The Worker checks request origin, size, rate, and chat access. Public chat
-   can require a server-verified Turnstile challenge when opening each chat.
+1. The Worker checks request origin, size, and rate. Public mode opens chat
+   without a challenge and applies daily limits to openings and paid turns.
 2. The Worker refuses tasks such as counting, math problems, and coding.
    Simple greetings get a local reply. The live guide can also chat about
    everyday topics without searching the catalog. Only the shopper's
@@ -99,15 +99,11 @@ Details and acceptance checks are in the
    [Cloudflare website data source](https://developers.cloudflare.com/ai-search/configuration/data-source/website/)
 3. The live config defaults to DeepSeek V4.1 Flash (`deepseek-flash`).
    To use OpenAI, set `CHAT_PROVIDER=openai` and its exact Chat Completions
-   model ID in `CHAT_MODEL`. Set the provider secret. For public chat,
-   create a managed Turnstile widget for your deployed hostname and set
-   `TURNSTILE_SITE_KEY`, `TURNSTILE_HOSTNAME`,
-   `TURNSTILE_REQUIRED=true`, and `CHAT_ACCESS_MODE=turnstile` in
-   `env.live.vars`.
+   model ID in `CHAT_MODEL`. Set the provider secret. The demo uses
+   `CHAT_ACCESS_MODE=public` and `TURNSTILE_REQUIRED=false`.
 
    ```sh
    wrangler secret put DEEPSEEK_API_KEY --env live
-   wrangler secret put TURNSTILE_SECRET_KEY --env live
    wrangler deploy --env live
    ```
 
@@ -130,13 +126,14 @@ Details and acceptance checks are in the
    only after confirmation.
 
 To restrict chat to testers, set `CHAT_ACCESS_MODE=code` and
-`TURNSTILE_REQUIRED=false`, then configure the `CHAT_ACCESS_CODE`
-Worker secret. Both modes use the same rate limit and daily upstream cap.
+`TURNSTILE_REQUIRED=false`, then set the `CHAT_ACCESS_CODE` Worker secret.
+To prompt visitors for verification, configure `CHAT_ACCESS_MODE=turnstile`,
+`TURNSTILE_REQUIRED=true`, `TURNSTILE_SITE_KEY`, `TURNSTILE_HOSTNAME`, and
+the `TURNSTILE_SECRET_KEY` Worker secret.
 
 For a local test against your account's index, copy
 [the example](.dev.vars.example) to `.dev.vars.live` and set the provider
-key and a local access code. Start the Worker in local code mode because
-the public widget is scoped to the deployed hostname.
+key and a local access code. Start the Worker in local code mode.
 
 ```sh
 wrangler dev --env live --var CHAT_ACCESS_MODE:code --var TURNSTILE_REQUIRED:false
@@ -166,10 +163,13 @@ conversation is deleted by a Durable Object alarm after
 attempts per message. Requests are limited to 8 KB and messages to 1,000
 characters. The Worker limits new chats and messages per IP in each Cloudflare
 location. The demo allows 30 per minute and the live environment allows 10.
-Live chat requires access-code or Turnstile verification. The Worker reserves
-a turn from a shared UTC-day budget before search or generation (200 per day
-by default). Live generation sends recent turns and retrieved excerpts to the
-selected provider.
+The live Worker reserves a turn from a shared UTC-day budget before search or
+generation, up to 200 per day by default. Public mode also limits paid turns
+to 20 per IP per day, and chat openings to 12 per IP and 500 overall per day.
+Both rate limiting and daily budgets group IPv6 addresses by /64. Daily
+reservations are strict across locations. Each upstream attempt reserves one
+turn, which can use up to two model calls. Live generation sends relevant chat
+context and retrieved excerpts to the selected provider.
 
 ## Project feedback
 

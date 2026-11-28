@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { ChatError } from '../src/errors.mjs';
-import { AbuseBudget, reserveUpstreamBudget, validateSiteOrigin, verifyTurnstile } from '../worker/src/abuse.mjs';
+import { AbuseBudget, edgeClientKey, reservePublicConversation, reserveUpstreamBudget, validateSiteOrigin, verifyTurnstile } from '../worker/src/abuse.mjs';
 
 function storefront(headers = {}, method = 'POST') {
   return new Request('https://store.example/api/chat', { method, headers });
@@ -44,6 +44,16 @@ function budgetFixture(t, limit) {
 
 const errorStatus = status => error => error instanceof ChatError && error.status === status;
 
+test('the edge client key groups IPv6 addresses by /64 and keeps distinct IPv4 addresses', () => {
+  const key = address => edgeClientKey(storefront({ 'CF-Connecting-IP': address }));
+  assert.equal(key('2001:0DB8:0001:0002:0000:0000:0000:0001'), '2001:db8:1:2::/64');
+  assert.equal(key('2001:db8:1:2:abcd::8'), '2001:db8:1:2::/64');
+  assert.equal(key('2001:db8::2'), '2001:db8:0:0::/64');
+  assert.notEqual(key('2001:db8:1:3::1'), key('2001:db8:1:2::1'));
+  assert.equal(key('::ffff:192.0.2.1'), key('192.0.2.1'));
+  assert.notEqual(key('192.0.2.1'), key('192.0.2.2'));
+});
+
 test('concurrent reservations share one daily limit which rolls over at UTC midnight', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-28T23:59:59Z') });
   const { env, db } = budgetFixture(t, '3');
@@ -69,6 +79,39 @@ test('budget enforces the default, hard cap, invalid configuration and zero cuto
   await assert.rejects(reserveUpstreamBudget(env), errorStatus(429));
   env.CHAT_DAILY_UPSTREAM_LIMIT = 'invalid';
   await assert.rejects(reserveUpstreamBudget(env), errorStatus(503));
+});
+
+test('public visitor and shared caps are atomic, separate, and roll over together', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-28T23:59:59Z') });
+  const { env, db } = budgetFixture(t, '3');
+  await reserveUpstreamBudget(env); // Preserve paid usage from before enabling public mode.
+  Object.assign(env, {
+    CHAT_ACCESS_MODE: 'public', CHAT_DAILY_VISITOR_LIMIT: '1',
+    CHAT_DAILY_CONVERSATION_LIMIT: '3', CHAT_DAILY_VISITOR_CONVERSATION_LIMIT: '2',
+  });
+  const visitorA = 'a'.repeat(64);
+  const visitorB = 'b'.repeat(64);
+  await assert.rejects(reserveUpstreamBudget(env), errorStatus(503));
+  await assert.rejects(reservePublicConversation(env, 'invalid'), errorStatus(503));
+  const paid = await Promise.allSettled(Array.from({ length: 8 }, () => reserveUpstreamBudget(env, visitorA)));
+  assert.equal(paid.filter(result => result.status === 'fulfilled').length, 1);
+  assert.ok(paid.filter(result => result.status === 'rejected').every(result => errorStatus(429)(result.reason)));
+  await reserveUpstreamBudget(env, visitorB);
+  await assert.rejects(reserveUpstreamBudget(env, 'c'.repeat(64)), errorStatus(429));
+
+  const openings = await Promise.allSettled(Array.from({ length: 8 }, () => reservePublicConversation(env, visitorA)));
+  assert.equal(openings.filter(result => result.status === 'fulfilled').length, 2);
+  assert.ok(openings.filter(result => result.status === 'rejected').every(result => errorStatus(429)(result.reason)));
+  await reservePublicConversation(env, visitorB);
+  await assert.rejects(reservePublicConversation(env, 'c'.repeat(64)), errorStatus(429));
+  assert.deepEqual(db.prepare('SELECT used FROM daily_budget ORDER BY id').all().map(row => row.used), [3, 3]);
+
+  t.mock.timers.tick(1_000);
+  await reserveUpstreamBudget(env, visitorA);
+  await reservePublicConversation(env, visitorA);
+  assert.deepEqual(db.prepare('SELECT day, used FROM daily_budget ORDER BY id').all()
+    .map(row => [row.day, row.used]), [['2026-11-29', 1], ['2026-11-29', 1]]);
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM visitor_budget WHERE day < ?').get('2026-11-29').count, 0);
 });
 
 test('only the fully local mode can use chat without a budget binding', async () => {

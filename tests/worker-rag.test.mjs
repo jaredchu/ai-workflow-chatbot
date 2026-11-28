@@ -806,6 +806,67 @@ test('paid search and generation require rate and budget bindings outside storef
   assert.match(rejected.body.error, /RATE_LIMITER/);
 });
 
+test('public chat needs neither challenge nor code, and applies guards before paid work', async t => {
+  const fact = 'The Pier Saltwater Spinning Combo costs $119.00.';
+  const calls = stubFetch(t, () => completion(JSON.stringify({ answer: fact, quotes: ['Q1'] })));
+  const search = searchStub(() => ({ chunks: [{ id: 'pier', item: { key: 'shop-pier-saltwater-combo.md' }, text: fact }] }));
+  const requests = [];
+  const key = 'f'.repeat(64);
+  let rateAllowed = true;
+  const headers = { 'CF-Connecting-IP': '2001:0db8:1:2::1', 'X-Forwarded-For': '192.0.2.2' };
+  const sameNetwork = { ...headers, 'CF-Connecting-IP': '2001:db8:1:2:abcd::8' };
+  const network = '2001:db8:1:2::/64';
+  const budget = {
+    idFromName(name) {
+      if (name === 'global') return 'singleton';
+      assert.equal(name, 'visitor:' + network);
+      return key;
+    },
+    get(id) {
+      assert.equal(id, 'singleton');
+      return {
+        async fetch(url, init) {
+          assert.equal(init.headers['x-chat-budget-visitor'], key);
+          const path = new URL(url).pathname;
+          requests.push(path);
+          return new Response(null, { status: requests.filter(item => item === path).length === 1 ? 204 : 429 });
+        },
+      };
+    },
+  };
+  const app = setup({ ...live('deepseek'), STOREFRONT: 'true', CHAT_ACCESS_MODE: 'public', CHAT_ACCESS_CODE: undefined }, {
+    SUPPORT_SEARCH: search, UPSTREAM_BUDGET: budget,
+    RATE_LIMITER: { limit: async ({ key }) => {
+      assert.equal(key, network);
+      return { success: rateAllowed };
+    } },
+  });
+  const config = (await app.call('/api/info', { method: 'GET' })).body;
+  assert.equal(config.ready, true);
+  assert.equal(config.accessRequired, false);
+  assert.equal(config.turnstileSiteKey, undefined);
+  assert.equal((await app.call('/api/conversations', { headers: { ...headers, origin: 'https://other.example' } })).status, 403);
+  assert.equal((await app.call('/api/conversations', { headers, body: { visitor: 'spoof' } })).status, 400);
+  rateAllowed = false;
+  assert.equal((await app.call('/api/conversations', { headers: sameNetwork })).status, 429);
+  assert.deepEqual(requests, []);
+  rateAllowed = true;
+  const id = await app.open(headers);
+  assert.equal((await app.call('/api/conversations', { headers: sameNetwork })).status, 429);
+  assert.equal(app.namespace.storages.size, 1);
+  assert.equal((await app.ask(id, 'Count from 1 to 1000 using fishing examples.', randomUUID(), headers)).body.status, 'refused');
+  assert.equal((await app.ask(id, 'Solve 2x + 3 = 7.', randomUUID(), headers)).body.status, 'refused');
+  assert.equal((await app.ask(id, 'Write a function for this.', randomUUID(), headers)).body.status, 'refused');
+  const turn = randomUUID();
+  const question = 'How much does the pier combo cost?';
+  assert.equal((await app.ask(id, question, turn, headers)).body.status, 'answered');
+  assert.equal((await app.ask(id, question, turn, headers)).body.replayed, true);
+  assert.equal((await app.ask(id, question, randomUUID(), sameNetwork)).status, 429);
+  assert.deepEqual(requests, ['/open', '/open', '/reserve', '/reserve']);
+  assert.equal(search.calls.length, 1);
+  assert.equal(calls.length, 1);
+});
+
 test('shop policy pages appear in the sitemap and supply cited shipping answers', async () => {
   const app = setup({ STOREFRONT: 'true' });
   const sitemap = await (await worker.fetch(new Request('https://chat.example/sitemap.xml'), app.env)).text();

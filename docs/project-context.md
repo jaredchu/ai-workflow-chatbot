@@ -30,9 +30,11 @@ The LiveChatAI integration on the author's CV is a separate project.
   script. Map citations to the corresponding pages.
 - Keep demo cart state in the browser. Present a confirmation for the exact
   catalog SKU and quantity before an assistant action changes the cart.
-- Use Turnstile for public chat and retain code mode for restricted testers.
-  Require per-IP rate limiting and a shared daily upstream budget. Select
-  DeepSeek V4.1 Flash as the live default.
+- Open the public guide without a challenge. Use per-IP edge rate limiting and
+  strict daily budgets for paid turns and new chats, shared and per IP.
+  Group IPv6 addresses by /64 for both limits.
+  Retain optional code and Turnstile modes in the starter. Select DeepSeek
+  V4.1 Flash as the live default.
 
 ## Acceptance criteria
 
@@ -61,8 +63,7 @@ them in a separate Cloudflare AI Search instance. The local Worker retrieved
 the $64 kit from that real index, cited its product page, and refused counting.
 Retry, replay, conversation isolation, and the live deployment dry run passed.
 The local Worker also passed with DeepSeek V4.1 Flash and the live AI Search
-index. The live configuration uses a managed Turnstile widget scoped to the
-storefront hostname.
+index.
 
 ## Hosted verification
 

@@ -36,15 +36,17 @@ export function readSettings(env) {
     issues.push('Add the ASSETS binding for the fixture catalog.');
   }
   const upstream = provider !== 'mock' || knowledge !== 'fixture';
+  const publicAccess = env.CHAT_ACCESS_MODE === 'public';
   const turnstileRequired = env.TURNSTILE_REQUIRED === 'true';
-  const accessRequired = upstream && env.CHAT_ACCESS_MODE !== 'turnstile';
+  const accessRequired = upstream && !publicAccess && env.CHAT_ACCESS_MODE !== 'turnstile';
   if (accessRequired && !env.CHAT_ACCESS_CODE) issues.push('Set the CHAT_ACCESS_CODE secret before enabling paid calls.');
-  if (upstream && env.CHAT_ACCESS_MODE === 'turnstile' && !turnstileRequired) issues.push('Enable TURNSTILE_REQUIRED for public chat.');
+  if (upstream && env.CHAT_ACCESS_MODE === 'turnstile' && !turnstileRequired) issues.push('Enable TURNSTILE_REQUIRED in Turnstile mode.');
+  if (publicAccess && turnstileRequired) issues.push('Disable TURNSTILE_REQUIRED in public mode.');
   if (turnstileRequired && !(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY && env.TURNSTILE_HOSTNAME)) {
     issues.push('Configure the Turnstile site key, secret and allowed hostname.');
   }
-  if (upstream && !env.UPSTREAM_BUDGET) issues.push('Add the UPSTREAM_BUDGET Durable Object binding.');
-  if (upstream && typeof env.RATE_LIMITER?.limit !== 'function') {
+  if ((upstream || publicAccess) && !env.UPSTREAM_BUDGET) issues.push('Add the UPSTREAM_BUDGET Durable Object binding.');
+  if ((upstream || publicAccess) && typeof env.RATE_LIMITER?.limit !== 'function') {
     issues.push('Add the RATE_LIMITER binding for live chat.');
   }
   if (!env.CONVERSATIONS) issues.push('Add the CONVERSATIONS Durable Object binding.');
@@ -55,6 +57,7 @@ export function readSettings(env) {
     provider,
     knowledge,
     upstream,
+    publicAccess,
     accessRequired,
     turnstileRequired,
     issues,

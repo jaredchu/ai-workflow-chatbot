@@ -67,7 +67,7 @@ export class Conversation {
     return { ok: true };
   }
 
-  async turn({ turnId, text }) {
+  async turn({ turnId, text, visitor }) {
     if (!this.state) throw notFound();
     if (this.state.expiresAt <= Date.now()) {
       await this.clear();
@@ -96,13 +96,13 @@ export class Conversation {
     // No await between the checks above and this line, so only one generation runs at a time.
     this.inFlight = { turnId, text };
     try {
-      return await this.answer(state, turnId, text);
+      return await this.answer(state, turnId, text, visitor);
     } finally {
       this.inFlight = null;
     }
   }
 
-  async answer(state, turnId, text) {
+  async answer(state, turnId, text, visitor) {
     const store = this.storefront;
     const casual = store && storefrontSmallTalk(text);
     if (casual) return this.commit(state, turnId, text, casual, false);
@@ -141,7 +141,7 @@ export class Conversation {
     await this.save(pendingState);
 
     try {
-      if (settings.upstream) await reserveUpstreamBudget(this.env);
+      if (settings.upstream) await reserveUpstreamBudget(this.env, visitor);
       this.assertActive(pendingState);
       if (smallTalk) {
         const raw = await this.complete(buildCasualMessages(state.turns, text), attempts);

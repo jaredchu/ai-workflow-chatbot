@@ -105,12 +105,17 @@ explicit add requests against the catalog and conversation. It bounds every
 quantity against stock. The shopper chooses whether to add the product. The
 browser validates the SKU and quantity again before updating the local cart.
 
-The live Worker uses a per-IP Cloudflare rate limiter and a shared Durable
-Object to cap paid chat turns across locations. A storefront reply may
-use two model calls within one turn. It accepts
-same-origin browser requests and supports either an access code or a
-server-verified Turnstile challenge on new conversations. Local refusals and direct
-cart confirmations use neither AI Search nor the model.
+The live Worker checks browser request origin and uses Cloudflare’s
+approximate per-location rate limiter. One Durable Object atomically checks
+the shared and per-IP UTC-day budgets for public chat openings and paid
+turns. The public demo allows 200 paid turns and 500 openings globally each
+day, with 20 paid turns and 12 openings per IP. A storefront reply may use
+two model calls within one paid turn. IPv6 addresses in the same /64 share
+the rate and daily counters. An upstream retry reserves another turn. A
+daily-budget denial is terminal for that turn ID, so a new message after
+UTC rollover uses a new ID. Local refusals and direct cart
+confirmations use neither AI Search nor the model. Access-code and
+Turnstile modes are available for other deployments.
 
 ## Store conversations in Durable Objects
 

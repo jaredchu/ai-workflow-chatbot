@@ -54,18 +54,19 @@
       "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "2026112802", "simple": { "limit": 10, "period": 60 } }],
       // Set CHAT_PROVIDER to openai or deepseek and CHAT_MODEL to an exact model ID here,
       // or pass --var CHAT_PROVIDER:... --var CHAT_MODEL:... to wrangler deploy.
-      // Secrets: the selected provider and TURNSTILE_SECRET_KEY in public mode.
+      // Secrets: the selected provider, plus an access code or Turnstile secret for those modes.
       "vars": {
         "CHAT_PROVIDER": "deepseek",
         "CHAT_MODEL": "deepseek-flash",
         "STOREFRONT": "true",
         "STOREFRONT_ORIGIN": "https://lanterncove.jaredchu.com",
         "STOREFRONT_REDIRECT_FROM": "ai-workflow-chatbot-search.viweb.workers.dev",
-        "CHAT_ACCESS_MODE": "turnstile",
+        "CHAT_ACCESS_MODE": "public",
         "CHAT_DAILY_UPSTREAM_LIMIT": "200",
-        "TURNSTILE_REQUIRED": "true",
-        "TURNSTILE_SITE_KEY": "0x4AAAAAAGWnw-3uGo_mrCu7",
-        "TURNSTILE_HOSTNAME": "lanterncove.jaredchu.com",
+        "CHAT_DAILY_VISITOR_LIMIT": "20",
+        "CHAT_DAILY_CONVERSATION_LIMIT": "500",
+        "CHAT_DAILY_VISITOR_CONVERSATION_LIMIT": "12",
+        "TURNSTILE_REQUIRED": "false",
         "KNOWLEDGE_SOURCE": "ai-search",
         "CONVERSATION_TTL_HOURS": "24",
         "MOCK_FAIL_FIRST_ATTEMPT": "false"
