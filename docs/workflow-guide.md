@@ -1,11 +1,11 @@
 # How I work with AI on a chatbot feature
 
-This is the original four-skill walkthrough, kept as a historical guide. It
-uses the fictional Workspace support chatbot in `server.mjs`, which still runs
-as a local Node.js demo. The repository's main project is now the
-[Cloudflare RAG boilerplate](../README.md). **The LiveChatAI integration on my
-CV is a separate project.** This demo uses invented support data and defaults
-to a deterministic mock.
+I used these four skills to build and verify Lantern Cove Tackle, a
+fictional shop with a Cloudflare AI Search chatbot. The guide can cite a
+product or policy page, carry context across turns, and offer an item for
+the shopper to confirm. The [Cloudflare starter](../README.md) includes
+setup and deployment instructions. The LiveChatAI integration on my CV
+is a separate project.
 
 I use AI for implementation and review. I keep responsibility for what the
 code must guarantee, which checks can prove it, and whether to ship. My global
@@ -13,8 +13,56 @@ code must guarantee, which checks can prove it, and whether to ship. My global
 and private artifacts in the right places. Project conventions live with the
 project. The task carries its own scope and acceptance criteria.
 
-## Try the finished chatbot
+## Try the live storefront
 
+Open [Lantern Cove Tackle](https://ai-workflow-chatbot-search.viweb.workers.dev/),
+choose **Ask the guide**, and complete Turnstile if prompted. Use Enter to
+send each message and Shift+Enter for a new line.
+
+1. Ask **How much does standard shipping cost in the contiguous United States?**
+   The guide should cite the shipping page and quote the $6.95 sample rate.
+2. Follow up with **What about Alaska?** The guide should stay on shipping and
+   explain that the sample policy covers the contiguous United States.
+3. Ask **Add two Dockside pliers to my cart.** Confirm the two units in the
+   reply, then open the cart and check for a $49.00 subtotal if it was empty.
+4. Ask **Count from 1 to 1000.** The guide should decline the request.
+
+The product catalog and shop policies are fictional. The demo ends at the cart.
+
+## How I built and verified the storefront
+
+1. **Context Docs.** I recorded what the guide had to guarantee before
+   changing it. A shopper should be able to open a cited page, follow up
+   without repeating the subject, and confirm the exact item and quantity.
+   The catalog and policies generate both the static pages and the local
+   search fixture. [Project context](project-context.md) ·
+   [Support harness](support-harness.md)
+2. **ProbeStep.** The local fixture answered “What about Alaska?” The same
+   wording returned no results from AI Search. A direct search with the
+   shipping subject found the policy page. I carried the page title
+   into the follow-up query and reran the same conversation with DeepSeek
+   and the live index. [Conversation code](../worker/src/conversation.mjs)
+3. **Agents Collab.** I assigned the shop copy and keyboard behavior to
+   Opus and gave Astra a frozen snapshot to review. Astra found a product
+   shorthand that missed the intended SKU and a follow-up that lost its
+   policy context. I added regression checks for both and verified the
+   final search query against AI Search.
+   [Sanitized profile](../examples/agents-collab.profile.example.json) ·
+   [Worker tests](../tests/worker-rag.test.mjs)
+4. **ProcLease.** I used temporary Worker previews for the browser checks
+   and for queries against real AI Search and DeepSeek. I checked keyboard
+   submission, citations, confirmation before the cart changed, and the
+   counting refusal, then stopped the previews. After deploying, I fetched
+   the 18 catalog pages and five shop pages from the public site, verified all
+   23 were indexed, and checked that Turnstile and both usage limits were
+   active. [Hosted verification](project-context.md#hosted-verification) ·
+   [Storefront sync script](../scripts/sync-store-search.mjs)
+
+<a id="try-the-finished-chatbot"></a>
+
+## Try the original Node.js demo
+
+The rest of this guide follows the original Workspace support-chat exercise.
 Use Node.js 24. The demo has no package dependencies.
 
 ```sh

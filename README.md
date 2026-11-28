@@ -1,30 +1,35 @@
-# Cloudflare RAG chatbot boilerplate
+# Cloudflare Workers RAG chatbot starter
 
-A single Cloudflare Worker that answers questions from an approved document
-set and cites its sources. It runs with Durable Object conversations,
-Cloudflare AI Search retrieval, and OpenAI or DeepSeek Chat Completions. The
-sample is **Lantern Cove Tackle**, a fictional tackle shop with 18 detailed
-product pages, five shop information pages, a browser-local cart, and a
-shopping assistant. The default mode
-uses the bundled catalog and deterministic mock replies and needs no keys.
+Build a storefront chatbot that answers from your own product and policy
+pages and links shoppers to its sources. The starter runs as a single
+Cloudflare Worker with AI Search, Durable Object conversations, and OpenAI
+or DeepSeek for generation.
 
-**Looking for the four-skill guide?** It is in
-[How I work with AI on a chatbot feature](docs/workflow-guide.md).
-**The LiveChatAI integration on my CV is a separate project.**
+[Try the live storefront](https://ai-workflow-chatbot-search.viweb.workers.dev/) ·
+[Read the four-skill workflow guide](docs/workflow-guide.md) ·
+[See the deployment checks](docs/project-context.md#hosted-verification)
+
+![Fishing reel, lures, and tackle pouch on a misty harbor pier at sunrise](docs/assets/lantern-cove-cover.jpg)
+
+**Lantern Cove Tackle** is a fictional shop with 18 products, five shop
+information pages, and a browser-local cart. Ask what standard shipping
+costs, then follow up with “What about Alaska?” The guide cites the sample
+shipping policy in both answers. Ask it to add two Bank Bass kits and
+confirm the quantity before the cart changes. The demo ends at the cart.
 
 ## The four-skill walkthrough
 
-This repository started as a walkthrough of Context Docs, ProbeStep, Agents
-Collab, and ProcLease on a small Node.js support chatbot. The
-[full guide](docs/workflow-guide.md) and its
-[results](docs/walkthrough-result.md) are preserved. The tags `demo-start` and
-`demo-finished` still mark the two snapshots. The Node demo still runs with
-`node server.mjs`.
+I use Context Docs, ProbeStep, Agents Collab, and ProcLease to build and
+verify a feature. The [workflow guide](docs/workflow-guide.md) starts with
+the live shop and includes the original Node.js support-chat exercise.
+The tags `demo-start` and `demo-finished` mark that exercise's snapshots.
+**The LiveChatAI integration on my CV is a separate project.**
 
 ## Run it locally
 
-Use Node.js 24 for the tests and a pinned Wrangler for the Worker. The project
-has no npm dependencies.
+Use Node.js 24 and the pinned Wrangler version below. The project has no npm
+dependencies. Local mode uses the bundled catalog and deterministic mock
+replies, so you can run it without credentials.
 
 ```sh
 npm install -g wrangler@4.113.0
@@ -45,8 +50,9 @@ Each in-scope search-and-answer turn fails once, then can be retried.
 A new chat starts with fresh conversation history.
 
 To host this credential-free version on Cloudflare, first build the pages with
-your public origin as shown below, then run `wrangler deploy` from the checkout. The command deploys the Worker, assets, and its
-Durable Object migration together.
+your public origin as shown below, then run `wrangler deploy` from the
+checkout. Wrangler deploys the Worker, assets, and Durable Object migrations
+together.
 
 ## How a message is handled
 
@@ -57,11 +63,11 @@ Durable Object migration together.
    action for a known product. Only the shopper's confirmation changes the
    cart.
 3. For knowledge questions, the conversation reserves one turn from the
-   shared daily budget before searching. It accepts up to four catalog chunks
-   from AI Search or the local fixture.
+   shared daily budget in live mode before searching. It accepts up to four
+   excerpts from AI Search or the local fixture.
 4. The model selects up to two exact quotes and citation IDs. The Worker
-   checks both and uses approved product paths for source links and the
-   corresponding cart options.
+   checks both and uses approved product and policy paths for citations. Cart
+   options come from known product SKUs.
 5. Retrying uses the same turn ID. A completed turn returns the saved reply.
 
 Details and acceptance checks are in the
@@ -112,10 +118,10 @@ Details and acceptance checks are in the
    AI_SEARCH_INSTANCE=tackle-shop-expanded node scripts/sync-store-search.mjs https://shop.example.com --upload
    ```
 
-5. Wait until AI Search has indexed the product pages. Ask the live guide
-   about the Bank Bass Spinning Kit and check that it cites the product
-   page. Ask it to count from 1 to 1000 and check for a refusal, then try
-   a cart confirmation.
+5. Wait until AI Search has indexed the pages. Ask the guide about the Bank
+   Bass Spinning Kit and sample shipping. Open the citations for both.
+   Check that counting from 1 to 1000 is refused and that the cart changes
+   only after confirmation.
 
 To restrict chat to testers, set `CHAT_ACCESS_MODE=code` and
 `TURNSTILE_REQUIRED=false`, then configure the `CHAT_ACCESS_CODE`
@@ -135,7 +141,8 @@ wrangler dev --env live --var CHAT_ACCESS_MODE:code --var TURNSTILE_REQUIRED:fal
 - Replace `worker/domain/scope.mjs` with your assistant name, domain terms,
   follow-up terms, refusal and fallback text, and sample prompts.
 - Update `worker/public/store/catalog.mjs` with your products, specifications,
-  stock, and prices. Set the assistant’s cart aliases in `worker/domain/store.mjs`
+  stock, and prices. Edit `worker/public/store/shop-pages.mjs` for shop
+  information. Set the assistant’s cart aliases in `worker/domain/store.mjs`
   and update the storefront template and photos.
 - Rebuild and publish the site. Recrawl or sync it into your AI Search
   instance and set its `instance_name` in `wrangler.jsonc`.
@@ -157,3 +164,9 @@ Live chat requires access-code or Turnstile verification. The Worker reserves
 a turn from a shared UTC-day budget before search or generation (200 per day
 by default). Live generation sends recent turns and retrieved excerpts to the
 selected provider.
+
+## Project feedback
+
+Jared Chu maintains this project. Report bugs with the prompt, expected
+result, and whether you used the hosted demo or ran the Worker locally.
+[GitHub issues](https://github.com/jaredchu/ai-workflow-chatbot/issues)

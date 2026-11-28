@@ -1,11 +1,10 @@
 # Project context
 
 This repository is a Cloudflare RAG chatbot boilerplate. Its sample domain is
-a fictional fishing tackle shop. It began as an example of using four skills to
-deliver a feature, and that walkthrough is kept as a
-[historical guide](workflow-guide.md) with the original Node.js demo in
-`server.mjs`. Both default to deterministic mock replies. The LiveChatAI
-integration on the author's CV is a separate project.
+a fictional fishing tackle shop. The [four-skill workflow guide](workflow-guide.md)
+covers the live storefront and preserves the original Node.js walkthrough in
+`server.mjs`. Both default to deterministic mock replies when run locally.
+The LiveChatAI integration on the author's CV is a separate project.
 
 ## Decisions
 
@@ -46,7 +45,8 @@ integration on the author's CV is a separate project.
 ## Progress
 
 The original walkthrough is locally verified.
-[Walkthrough results](walkthrough-result.md) · [Four-skill guide](workflow-guide.md)
+[Original walkthrough results](walkthrough-result.md) ·
+[Live storefront walkthrough](workflow-guide.md#how-i-built-and-verified-the-storefront)
 
 The storefront preview passed desktop and mobile checks. Confirming two Bank
 Bass kits added two units and a $128 subtotal in the browser-local cart.
