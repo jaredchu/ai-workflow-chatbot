@@ -54,11 +54,24 @@ A product-page sync fetched all six pages from a local Worker and indexed
 them in a separate Cloudflare AI Search instance. The local Worker retrieved
 the $64 kit from that real index, cited its product page, and refused counting.
 Retry, replay, conversation isolation, and the live deployment dry run passed.
-Generation used the mock for the remote search check. DeepSeek Flash request
-format is covered with stubs. Live DeepSeek and public Turnstile await
-credentialed verification.
+The local Worker also passed with DeepSeek V4.1 Flash and the live AI Search
+index. The hosted chat uses access-code protection. Public Turnstile remains
+available for a separate setup.
 
 ## Hosted verification
+
+On November 28, 2026, [source `21b1a4c`](https://github.com/jaredchu/ai-workflow-chatbot/commit/21b1a4ce2fc823d50ede1bff36840c6df5b9ae0e)
+deployed to the [Lantern Cove storefront](https://ai-workflow-chatbot-search.viweb.workers.dev/)
+as version `e5fd3723-ee21-4ff8-b585-98594239033c`. Cloudflare reported 100% of traffic
+on this version. All six published product pages were fetched and indexed
+in AI Search, and retrieval returned the public product URL from the index.
+The hosted Worker used DeepSeek V4.1 Flash (`deepseek-flash`) to answer the
+$64 Bank Bass kit question with a working product citation. It prepared a
+two-kit confirmation and refused the counting request. In Chrome, the cart
+stayed empty until confirmation and then showed both kits and the $128
+subtotal. The storefront also passed the mobile layout check.
+
+### Earlier mock release
 
 On November 28, 2026, [source `db1d52e`](https://github.com/jaredchu/ai-workflow-chatbot/commit/db1d52efab6f530f9c0aecefe6d744b01ab70441)
 deployed to the [access-code-protected Worker](https://ai-workflow-chatbot-search.viweb.workers.dev/)
