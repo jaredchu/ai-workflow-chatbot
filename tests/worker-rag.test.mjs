@@ -774,3 +774,28 @@ test('shop policy pages appear in the sitemap and supply cited shipping answers'
   const cart = await app.ask(id, 'Add two dockside pliers to my cart.');
   assert.deepEqual(cart.body.cartActions, [{ sku: 'LC-TOOL-17', quantity: 2 }]);
 });
+
+test('a previous storefront hostname redirects to the configured origin and keeps the path and query', async () => {
+  const app = setup({
+    STOREFRONT_ORIGIN: 'https://shop.example',
+    STOREFRONT_REDIRECT_FROM: 'old-shop.example',
+  }, {
+    RATE_LIMITER: { limit: () => assert.fail('legacy redirect must precede rate limiting') },
+    UPSTREAM_BUDGET: { get: () => assert.fail('legacy redirect must precede budget reservation') },
+  });
+  const redirect = await worker.fetch(new Request('https://old-shop.example/products/item/?ref=guide'), app.env);
+  assert.equal(redirect.status, 308);
+  assert.equal(redirect.headers.get('Location'), 'https://shop.example/products/item/?ref=guide');
+
+  const path = await worker.fetch(new Request('https://old-shop.example//other.example/path', { method: 'HEAD' }), app.env);
+  assert.equal(path.status, 308);
+  assert.equal(path.headers.get('Location'), 'https://shop.example//other.example/path');
+
+  const post = await worker.fetch(new Request('https://old-shop.example/api/conversations', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+  }), app.env);
+  assert.equal(post.status, 308);
+  assert.equal(post.headers.get('Location'), 'https://shop.example/api/conversations');
+  const normal = await worker.fetch(new Request('https://shop.example/api/info'), app.env);
+  assert.equal(normal.status, 200);
+});

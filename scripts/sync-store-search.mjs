@@ -37,14 +37,15 @@ async function siteText(url) {
 const sitemap = await siteText(new URL('/sitemap.xml', site));
 const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => url);
 const expectedUrls = [...products, ...shopPages].map(item => new URL(item.path, site).href);
-if (urls.length !== expectedUrls.length || new Set(urls).size !== urls.length || urls.some(url => !expectedUrls.includes(url))) {
+const contentUrls = urls.filter(url => url !== site.href);
+if (contentUrls.length !== expectedUrls.length || new Set(urls).size !== urls.length || contentUrls.some(url => !expectedUrls.includes(url))) {
   throw new Error('The served sitemap must list every known product and shop page on this origin. Set STOREFRONT_ORIGIN and rebuild before publishing.');
 }
 
 async function productDocument(product) {
   const href = new URL(product.path, site).href;
   const html = await siteText(href);
-  const raw = /<script type="application\/ld\+json" id="product-data">([\s\S]*?)<\/script>/.exec(html)?.[1];
+  const raw = /<script type="application\/(?:json|ld\+json)" id="product-data">([\s\S]*?)<\/script>/.exec(html)?.[1];
   if (!raw) throw new Error('Missing product data on ' + product.path);
   const data = JSON.parse(raw);
   if (data['@type'] !== 'Product' || data.url !== href || data.sku !== product.sku || data.offers?.priceCurrency !== 'USD' ||

@@ -5,7 +5,7 @@ pages and links shoppers to its sources. The starter runs as a single
 Cloudflare Worker with AI Search, Durable Object conversations, and OpenAI
 or DeepSeek for generation.
 
-[Try the live storefront](https://ai-workflow-chatbot-search.viweb.workers.dev/) ·
+[Try the live storefront](https://lanterncove.jaredchu.com/) ·
 [Read the four-skill workflow guide](docs/workflow-guide.md) ·
 [See the deployment checks](docs/project-context.md#hosted-verification)
 
@@ -78,8 +78,11 @@ Details and acceptance checks are in the
 ## Deploy to Cloudflare
 
 1. Set `env.live.name` to your Worker name and `env.live.vars.STOREFRONT_ORIGIN`
-   to its public origin. Build
-   the pages, canonical links, and sitemap for that same origin.
+   to its public origin. Set the custom hostname in `env.live.routes` and
+   set `STOREFRONT_REDIRECT_FROM` to the bare lowercase hostname of an older
+   Worker URL you want to redirect. Keep `workers_dev` and
+   `assets.run_worker_first` enabled for that redirect. Build the pages,
+   canonical links, and sitemap for the new origin.
 
    ```sh
    STOREFRONT_ORIGIN=https://shop.example.com node scripts/build-storefront.mjs
@@ -112,7 +115,8 @@ Details and acceptance checks are in the
    each catalog and shop page, then uploads Markdown extracted from its
    structured data. Use `--out <folder>` instead of `--upload`
    to review the extracted files first. Repeat the sync after changing the
-   published catalog.
+   published catalog. Uploading an existing key refreshes its indexed item.
+   Remove retired entries from the index when a page is removed.
 
    ```sh
    AI_SEARCH_INSTANCE=tackle-shop-expanded node scripts/sync-store-search.mjs https://shop.example.com --upload

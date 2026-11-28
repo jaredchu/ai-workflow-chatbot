@@ -15,7 +15,7 @@ project. The task carries its own scope and acceptance criteria.
 
 ## Try the live storefront
 
-Open [Lantern Cove Tackle](https://ai-workflow-chatbot-search.viweb.workers.dev/),
+Open [Lantern Cove Tackle](https://lanterncove.jaredchu.com/),
 choose **Ask the guide**, and complete Turnstile if prompted. Use Enter to
 send each message and Shift+Enter for a new line.
 

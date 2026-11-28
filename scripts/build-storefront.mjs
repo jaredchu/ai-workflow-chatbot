@@ -8,11 +8,12 @@ const root = process.env.STOREFRONT_OUTPUT
   ? resolve(process.env.STOREFRONT_OUTPUT)
   : fileURLToPath(new URL('../worker/public/', import.meta.url));
 await mkdir(root, { recursive: true });
-const storefront = new URL(process.env.STOREFRONT_ORIGIN || 'https://ai-workflow-chatbot-search.viweb.workers.dev');
+const storefront = new URL(process.env.STOREFRONT_ORIGIN || 'https://lanterncove.jaredchu.com');
 if (!['http:', 'https:'].includes(storefront.protocol) || storefront.href !== storefront.origin + '/') {
   throw new Error('STOREFRONT_ORIGIN must be a bare HTTP or HTTPS origin.');
 }
 const origin = storefront.origin;
+const siteName = 'Lantern Cove Tackle';
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const jsonScript = value => JSON.stringify(value).replace(/</g, '\\u003c');
 
@@ -23,12 +24,28 @@ const chat = '<dialog class="guide" id="guide" aria-labelledby="guide-title"><he
 
 const tile = product => '<div class="product-photo tile-' + product.image + '" role="img" aria-label="' + escape(product.name) + ' studio photo"></div>';
 const addButton = product => '<button type="button" class="button add-button" data-add-sku="' + escape(product.sku) + '">Add to cart</button>';
-function render(title, description, body, schema, path = '/', dataId = 'product-data') {
+function render(title, description, body, { path = '/', data, dataId, indexable = true } = {}) {
+  const canonical = origin + path;
+  const social = {
+    'og:type': 'website',
+    'og:site_name': siteName,
+    'og:title': title,
+    'og:description': description,
+    'og:url': canonical,
+    'og:image': origin + '/media/harbor.jpg',
+    'og:image:alt': 'Fishing tackle beside a foggy harbor',
+  };
+  const schema = path === '/'
+    ? { '@context': 'https://schema.org', '@type': 'WebSite', '@id': origin + '/#website', name: siteName, url: canonical }
+    : { '@context': 'https://schema.org', '@type': 'WebPage', name: title, description, url: canonical,
+        isPartOf: { '@id': origin + '/#website' } };
   return '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' +
     escape(title) + '</title><meta name="description" content="' + escape(description) + '"><link rel="canonical" href="' +
-    escape(origin + path) + '"><link rel="stylesheet" href="/storefront.css">' +
-    (schema ? '<script type="' + (dataId === 'product-data' ? 'application/ld+json' : 'application/json') +
-      '" id="' + dataId + '">' + jsonScript(schema) + '</script>' : '') +
+    escape(canonical) + '"><link rel="stylesheet" href="/storefront.css">' +
+    Object.entries(social).map(([property, value]) => '<meta property="' + property + '" content="' + escape(value) + '">').join('') +
+    '<meta name="twitter:card" content="summary_large_image">' +
+    (indexable ? '<script type="application/ld+json">' + jsonScript(schema) + '</script>' : '<meta name="robots" content="noindex,follow">') +
+    (data ? '<script type="application/json" id="' + dataId + '">' + jsonScript(data) + '</script>' : '') +
     '<script type="module" src="/shop.mjs"></script><script type="module" src="/app.mjs"></script></head><body>' +
     '<a class="skip-link" href="#main">Skip to content</a>' + header + body + footer +
     '<button class="guide-float" type="button" data-guide><span aria-hidden="true">✦</span> Ask the tackle guide</button>' +
@@ -45,11 +62,11 @@ function card(product) {
 
 const filters = ['All gear', ...categories].map((name, index) => '<button type="button" data-filter="' +
   escape(index ? name : 'all') + '" aria-pressed="' + (index === 0) + '">' + escape(name) + '</button>').join('');
-const home = '<main id="main"><section class="hero"><div class="hero-inner"><p class="kicker">GEAR FOR THE WATER AHEAD</p><h1>Good days start<br>at the water.</h1><p>From quiet ponds to saltwater piers, find tackle that fits how you fish.</p><div class="hero-actions"><a class="button" href="#shop">Shop the collection <span aria-hidden="true">↗</span></a><button class="button hero-secondary" type="button" data-guide>Find your setup</button></div></div></section><nav class="store-links layout" aria-label="Shop policies"><a href="/about/">Meet Lantern Cove</a><a href="/shipping/">Shipping process</a><a href="/returns/">Returns</a></nav><section class="collection layout" id="shop" aria-labelledby="collection-title"><div class="collection-heading"><div><p class="kicker">THE TACKLE SHOP</p><h2 id="collection-title">Get rigged for the water.</h2></div><p class="catalog-count" id="product-count">' + products.length + ' products</p></div><div class="filters" aria-label="Product categories">' + filters + '</div><div class="product-grid">' + products.map(card).join('') + '</div></section><section class="guide-promo layout"><div><p class="kicker">TALK TACKLE</p><h2>Where are you fishing?</h2><p>Tell the guide your spot, target species, or budget. It will look through the shop catalog with you.</p></div><button class="button" type="button" data-guide>Ask the guide ↗</button></section></main>';
-await writeFile(join(root, 'index.html'), render('Lantern Cove Tackle | Fishing gear for ponds and piers', 'Shop fictional fishing rods, reels, starter kits, line, and terminal tackle.', home));
+const home = '<main id="main"><section class="hero"><div class="hero-inner"><p class="kicker">GEAR FOR THE WATER AHEAD</p><h1>Good days start<br>at the water.</h1><p>Browse tackle for ponds and piers, then try an AI shopping guide that cites this fictional catalog.</p><div class="hero-actions"><a class="button" href="#shop">Shop the collection <span aria-hidden="true">↗</span></a><button class="button hero-secondary" type="button" data-guide>Find your setup</button></div></div></section><nav class="store-links layout" aria-label="Shop policies"><a href="/about/">Meet Lantern Cove</a><a href="/shipping/">Shipping process</a><a href="/returns/">Returns</a></nav><section class="collection layout" id="shop" aria-labelledby="collection-title"><div class="collection-heading"><div><p class="kicker">THE TACKLE SHOP</p><h2 id="collection-title">Get rigged for the water.</h2></div><p class="catalog-count" id="product-count">' + products.length + ' products</p></div><div class="filters" aria-label="Product categories">' + filters + '</div><div class="product-grid">' + products.map(card).join('') + '</div></section><section class="guide-promo layout"><div><p class="kicker">TALK TACKLE</p><h2>Where are you fishing?</h2><p>Tell the guide your spot, target species, or budget. It will look through the shop catalog with you.</p></div><button class="button" type="button" data-guide>Ask the guide ↗</button></section></main>';
+await writeFile(join(root, 'index.html'), render('Lantern Cove Tackle | AI shopping guide demo', 'Explore a fictional fishing tackle shop and try an AI shopping guide that cites product specifications and sample shop policies.', home));
 
 for (const product of products) {
-  const schema = {
+  const data = {
     '@context': 'https://schema.org', '@type': 'Product', url: origin + product.path, name: product.name,
     sku: product.sku, category: product.category, description: product.description,
     additionalProperty: product.specs.map(([name, value]) => ({ '@type': 'PropertyValue', name, value })).concat([
@@ -75,7 +92,7 @@ for (const product of products) {
     '</dl></section></div></article></main>';
   const folder = join(root, product.path);
   await mkdir(folder, { recursive: true });
-  await writeFile(join(folder, 'index.html'), render(product.name + ' | Lantern Cove Tackle', product.summary, detail, schema, product.path));
+  await writeFile(join(folder, 'index.html'), render(product.name + ' | Lantern Cove Tackle', product.summary, detail, { path: product.path, data, dataId: 'product-data' }));
 }
 
 for (const page of shopPages) {
@@ -84,20 +101,23 @@ for (const page of shopPages) {
   const contact = page.slug === 'contact'
     ? '<a class="button" href="https://github.com/jaredchu/ai-workflow-chatbot/issues">Project feedback on GitHub ↗</a>'
     : '';
+  const project = page.slug === 'about'
+    ? '<section><h2>How the demo was built</h2><p><a href="https://cv.jaredchu.com/">Jared Chu</a> built this storefront to show how an AI assistant can cite product and policy pages and let the shopper confirm cart changes.</p><p>Read the <a href="https://github.com/jaredchu/ai-workflow-chatbot/blob/main/docs/workflow-guide.md#how-i-built-and-verified-the-storefront">four-skill workflow</a> to see how the demo was tested. <a href="https://navseo.com/">NavSEO</a> informed the storefront’s crawl and search visibility checks.</p></section>'
+    : '';
   const body = '<main id="main" class="layout shop-page"><a href="/#shop">← Shop gear</a><article class="index-content">' +
-    '<h1>' + escape(page.title) + '</h1><p class="page-lead">' + escape(page.summary) + '</p>' + content +
+    '<h1>' + escape(page.title) + '</h1><p class="page-lead">' + escape(page.summary) + '</p>' + content + project +
     '</article>' + contact + '<nav aria-label="More shop information">' + pageLinks + '</nav></main>';
   const data = { ...page, url: origin + page.path };
   const folder = join(root, page.path);
   await mkdir(folder, { recursive: true });
-  await writeFile(join(folder, 'index.html'), render(page.title + ' | Lantern Cove Tackle', page.summary, body, data, page.path, 'store-page-data'));
+  await writeFile(join(folder, 'index.html'), render(page.title + ' | Lantern Cove Tackle', page.summary, body, { path: page.path, data, dataId: 'store-page-data' }));
 }
 
 await mkdir(join(root, 'cart'), { recursive: true });
 await writeFile(join(root, 'cart/index.html'), render('Your cart | Lantern Cove Tackle', 'Review and edit your fictional tackle shop cart.',
-  '<main id="main" class="layout cart"><a href="/#shop">← Back to shop</a><p class="kicker">LANTERN COVE TACKLE</p><h1>Your cart</h1><div class="cart-layout"><section id="cart-items" aria-label="Cart items"></section><aside class="order-summary"><h2>Order summary</h2><p>Subtotal <strong id="cart-total">$0.00</strong></p><p>This sample cart does not take payments or place orders. <a href="/shipping/">View the shipping example</a>.</p><a class="button" href="/#shop">Keep shopping</a></aside></div></main>', null, '/cart/'));
+  '<main id="main" class="layout cart"><a href="/#shop">← Back to shop</a><p class="kicker">LANTERN COVE TACKLE</p><h1>Your cart</h1><div class="cart-layout"><section id="cart-items" aria-label="Cart items"></section><aside class="order-summary"><h2>Order summary</h2><p>Subtotal <strong id="cart-total">$0.00</strong></p><p>This sample cart does not take payments or place orders. <a href="/shipping/">View the shipping example</a>.</p><a class="button" href="/#shop">Keep shopping</a></aside></div></main>', { path: '/cart/', indexable: false }));
 
-const listedPaths = [...products, ...shopPages].map(item => item.path);
+const listedPaths = ['/', ...[...products, ...shopPages].map(item => item.path)];
 await writeFile(join(root, 'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
   listedPaths.map(path => '  <url><loc>' + escape(origin + path) + '</loc></url>').join('\n') + '\n</urlset>\n');
-await writeFile(join(root, 'robots.txt'), 'User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /cart/\nSitemap: ' + origin + '/sitemap.xml\n');
+await writeFile(join(root, 'robots.txt'), 'User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ' + origin + '/sitemap.xml\n');

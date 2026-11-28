@@ -11,6 +11,12 @@ const turnFields = new Set(['conversationId', 'turnId', 'text']);
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (env.STOREFRONT_ORIGIN && url.hostname === env.STOREFRONT_REDIRECT_FROM) {
+      const destination = new URL(env.STOREFRONT_ORIGIN);
+      destination.pathname = url.pathname;
+      destination.search = url.search;
+      return Response.redirect(destination, 308);
+    }
     if (!url.pathname.startsWith('/api/')) {
       return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found.', { status: 404 });
     }
