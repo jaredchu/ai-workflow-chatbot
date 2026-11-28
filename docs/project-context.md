@@ -83,6 +83,10 @@ deployed and verified. The public chat retained the purchase budget after
 seven grounded exchanges and a shipping detour, and cited the same product
 for package and availability follow-ups.
 
+The [catalog discovery ticket](tickets/route-catalog-discovery.md) is
+implemented and tested locally. The storefront routes clear product and
+category questions to search and clarifies shared shorthand.
+
 ### Open tickets
 
 Opus and Astra reviewed the storefront and Worker at [revision `032cc38`](https://github.com/jaredchu/ai-workflow-chatbot/commit/032cc3801e606cf6e52397b329c8143211d6f744).
@@ -90,7 +94,6 @@ The 65-test baseline passed. The tickets record source findings and local
 reproductions from that review.
 
 - [Expand the storefront catalog and price range](tickets/expand-storefront-catalog.md)
-- [Route plain-language catalog questions](tickets/route-catalog-discovery.md)
 - [Honor component requests before choosing a full kit](tickets/honor-component-shopping-intent.md)
 - [Keep relevant products in the search evidence window](tickets/improve-catalog-search-coverage.md)
 - [Answer all subjects in compound shop questions](tickets/answer-multi-subject-questions.md)

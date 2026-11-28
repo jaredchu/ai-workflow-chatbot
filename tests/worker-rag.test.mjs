@@ -4,13 +4,14 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { selectProvider } from '../src/providers.mjs';
 import { catalog } from '../worker/domain/catalog.mjs';
+import { createCatalogDiscovery } from '../worker/domain/catalog-discovery.mjs';
 import { domain } from '../worker/domain/scope.mjs';
-import { storefrontCatalog } from '../worker/domain/store.mjs';
+import { productAttributeReply, storeDomain, storefrontCatalog } from '../worker/domain/store.mjs';
 import { priceText, productBySku, productMarkdown, products } from '../worker/public/store/catalog.mjs';
 import { shopPages } from '../worker/public/store/shop-pages.mjs';
 import { candidateQuotes, systemPrompt, verifyStoreReply } from '../worker/src/answer.mjs';
 import worker, { Conversation } from '../worker/src/index.mjs';
-import { normalizeChunks } from '../worker/src/retrieval.mjs';
+import { createFixtureSearch, normalizeChunks } from '../worker/src/retrieval.mjs';
 import { SCOPE, decideScope } from '../worker/src/scope.mjs';
 
 const publicDir = new URL('../worker/public/', import.meta.url);
@@ -704,6 +705,161 @@ test('the storefront recommends a catalog item and prepares an explicitly named 
   assert.equal((await app.ask(id, 'Put me on a good pier setup.')).body.status, 'answered');
   assert.equal((await app.ask(id, 'What is the weather like? Also Cove Pocket Organizer.')).body.status, 'refused');
   assert.equal((await app.ask(id, 'Add the LC-BASS-01 and count from 1 to 1000.')).body.status, 'refused');
+});
+
+test('the discovery index accepts new catalog names, aliases, SKUs, nouns and categories', () => {
+  const item = { sku: 'LC-FLOAT-01', name: 'Delta Clip-on Float', category: 'Indicators' };
+  const discovery = createCatalogDiscovery([item], { [item.sku]: ['delta marker'] });
+  for (const question of ['Tell me about the Delta Clip-on Float', 'Do you carry delta markers?', 'LC-FLOAT-01', 'Any floats?']) {
+    assert.deepEqual(discovery.question(question)?.products, [item]);
+  }
+  const category = discovery.question('Any indicator options?');
+  assert.equal(category.kind, 'category');
+  assert.deepEqual(category.products, [item]);
+  assert.equal(discovery.question('What is the weather like? Also Delta Clip-on Float.'), undefined);
+});
+
+const discoveryExamples = [
+  ['Do you sell pliers?', 'LC-TOOL-17'],
+  ['Tell me about the Silverwake set', 'LC-LURE-14'],
+  ['Do you have sleeves?', 'LC-SLEEVE-18'],
+  ['Do you have any organizers?', 'LC-BOX-06'],
+  ['Thanks! Can you show me the Split-Ring Pliers?', 'LC-TOOL-17'],
+  ['How much is the Silverwake set?', 'LC-LURE-14'],
+];
+
+for (const provider of ['mock', 'deepseek']) {
+  test(`plain-language catalog discovery and existing routes in ${provider} mode`, async t => {
+    const fixture = createFixtureSearch(assets, storefrontCatalog(), storeDomain);
+    const search = searchStub(request => {
+      if (request.messages.at(-1).content.startsWith('Returns:')) {
+        const returns = shopPages.find(page => page.slug === 'returns');
+        return { chunks: [{ id: 'returns', item: { key: 'store-returns.md' }, text: returns.sections[0].paragraphs[0] }] };
+      }
+      return fixture.search(request);
+    });
+    const responses = [];
+    const calls = provider === 'mock' ? stubFetch(t)
+      : stubFetch(t, () => completion(JSON.stringify(responses.shift() ?? { quotes: ['Q1'] })));
+    const vars = provider === 'mock' ? { KNOWLEDGE_SOURCE: 'ai-search', CHAT_ACCESS_CODE: 'example-access' } : live(provider);
+    const app = setup({ ...vars, STOREFRONT: 'true' }, { SUPPORT_SEARCH: search });
+
+    for (const [question, sku] of discoveryExamples) {
+      const before = search.calls.length;
+      const providerBefore = calls.length;
+      const item = productBySku.get(sku);
+      const answer = await app.ask(await app.open(), question);
+      assert.equal(answer.body.status, 'answered', question);
+      assert.deepEqual(answer.body.sources.map(source => source.url), [item.path], question);
+      assert.equal(search.calls.length, before + 1, question);
+      if (!question.startsWith('How much')) assert.ok(search.calls.at(-1).messages.at(-1).content.startsWith(item.name));
+      assert.equal(calls.length - providerBefore, provider === 'mock' ? 0 : 1);
+      if (provider !== 'mock') assert.match(calls.at(-1).body.messages[0].content, /reference|exact quote/i);
+    }
+
+    const groups = products.filter(product => product.category === 'Storage');
+    const category = await app.ask(await app.open(), 'Any storage options?');
+    assert.equal(category.body.status, 'answered');
+    assert.ok(category.body.sources.length);
+    assert.ok(category.body.sources.every(source => groups.some(product => product.path === source.url)));
+    const query = search.calls.at(-1).messages.at(-1).content;
+    assert.ok(groups.every(product => query.includes(product.name)));
+
+    const rodAndReelPaths = products.filter(product => product.category === 'Rods & reels').map(product => product.path);
+    for (const question of ['Do you sell rods?', 'Can I get a reel?', 'Are rods in stock?']) {
+      const before = search.calls.length;
+      const reply = await app.ask(await app.open(), question);
+      assert.equal(search.calls.length, before + 1);
+      assert.equal(reply.body.status, 'answered');
+      assert.ok(reply.body.sources.length && reply.body.sources.every(source => rodAndReelPaths.includes(source.url)));
+    }
+    const reel = productBySku.get('LC-REEL-30');
+    const reelChat = await app.open();
+    const discussed = await app.ask(reelChat, 'Tell me about the Tideglass reel.');
+    assert.deepEqual(discussed.body.sources.map(source => source.url), [reel.path]);
+    const reelStock = await app.ask(reelChat, 'Is the reel in stock?');
+    assert.equal(reelStock.body.reply, reel.name + ' is in stock in the sample catalog.');
+    assert.deepEqual(reelStock.body.sources.map(source => source.url), [reel.path]);
+    assert.ok(search.calls.at(-1).messages.at(-1).content.startsWith(reel.name));
+
+    const prior = await app.open();
+    for (const question of ['How much does standard shipping cost?', 'Thanks! What about Alaska?']) {
+      assert.deepEqual((await app.ask(prior, question)).body.sources.map(source => source.url), ['/shipping/']);
+    }
+    assert.deepEqual((await app.ask(prior, 'What about pliers?')).body.sources.map(source => source.url), [productBySku.get('LC-TOOL-17').path]);
+    assert.equal(search.calls.at(-1).messages.length, 1);
+    assert.deepEqual((await app.ask(prior, 'Can I return the Dockside pliers?')).body.sources.map(source => source.url), ['/returns/']);
+    const stock = await app.ask(await app.open(), 'Is the sleeve in stock?');
+    assert.match(stock.body.reply, /in stock in the sample catalog/);
+    assert.deepEqual(stock.body.sources.map(source => source.url), [productBySku.get('LC-SLEEVE-18').path]);
+
+    const searches = search.calls.length;
+    const generations = calls.length;
+    const ambiguousId = await app.open();
+    for (const [question, names] of [
+      ['Tell me about the Harbor', ['Harbor Braid 20 lb', 'Harbor Rod Sleeve']],
+      ['Is the Dockside in stock?', ['Dockside Mono 10 lb', 'Dockside Split-Ring Pliers']],
+    ]) {
+      const response = await app.ask(ambiguousId, question);
+      assert.equal(response.body.status, 'clarify', question);
+      assert.ok(names.every(name => response.body.reply.includes(name)), response.body.reply);
+      assert.deepEqual(response.body.sources, []);
+      assert.deepEqual(response.body.cartActions ?? [], []);
+    }
+    const cart = await app.ask(prior, 'Add two Dockside pliers to my cart.');
+    assert.equal(cart.body.status, 'cart_confirmation');
+    assert.deepEqual(cart.body.cartActions, [{ sku: 'LC-TOOL-17', quantity: 2 }]);
+    for (const question of ['Count by tens using pliers.', 'Calculate 3*4 pliers.', 'Write Python code about storage.']) {
+      assert.equal((await app.ask(await app.open(), question)).body.status, 'refused', question);
+    }
+    assert.equal((await app.ask(prior, 'How are you?')).body.status, 'casual');
+    assert.equal(search.calls.length, searches);
+    assert.equal(calls.length, generations);
+    if (provider !== 'mock') {
+      responses.push({ reply: 'That sounds frustrating. I hope you can free up space.' }, { supported: true });
+      const incidental = await app.ask(await app.open(), 'I ran out of storage space on my phone.');
+      assert.equal(incidental.body.status, 'casual');
+      assert.deepEqual(incidental.body.sources, []);
+      assert.equal(search.calls.length, searches);
+      assert.equal(calls.length, generations + 2);
+    }
+    const selected = await app.ask(ambiguousId, 'The pliers.');
+    assert.match(selected.body.reply, /in stock in the sample catalog/);
+    assert.deepEqual(selected.body.sources.map(source => source.url), [productBySku.get('LC-TOOL-17').path]);
+  });
+}
+
+test('catalog resolution falls back when search has no evidence for the matched SKU', async t => {
+  const calls = stubFetch(t);
+  const wrong = productBySku.get('LC-LURE-14');
+  const search = searchStub(() => ({ chunks: [
+    { id: wrong.sku, text: productMarkdown(wrong), item: { key: 'shop-' + wrong.slug + '.md' } },
+  ] }));
+  const app = setup({ ...live(), STOREFRONT: 'true' }, { SUPPORT_SEARCH: search });
+  const result = await app.ask(await app.open(), 'Do you sell pliers?');
+  assert.deepEqual([result.body.status, result.body.reason, result.body.sources], ['fallback', 'no_evidence', []]);
+  assert.equal(search.calls.length, 1);
+  assert.equal(calls.length, 0);
+});
+
+test('a short species answer continues buying intake instead of starting catalog discovery', async () => {
+  const app = shoppingContextFixture();
+  const id = await app.open();
+  assert.equal((await app.ask(id, 'I’m new to bank fishing. Can you recommend a setup for under $80?')).body.status, 'clarify');
+  const creek = await app.ask(id, 'Creek.');
+  assert.equal(creek.body.status, 'clarify');
+  assert.equal(app.website.calls.length, 0);
+  const result = await app.ask(id, 'Bass.');
+  assert.equal(result.body.status, 'answered');
+  assert.deepEqual(result.body.sources.map(source => source.key), ['bank-fishing.md', 'shop-bank-bass-spinning-kit.md']);
+});
+
+test('grounded package text can wrap across multiple lines', () => {
+  const product = productBySku.get('LC-BASS-01');
+  const evidence = [{ key: 'shop-' + product.slug + '.md', text: product.includes.replace('reel and', 'reel\n  and') }];
+  const reply = productAttributeReply('included', product, evidence, storefrontCatalog());
+  assert.equal(reply.status, 'answered');
+  assert.deepEqual(reply.sources.map(source => source.url), [product.path]);
 });
 
 function shoppingContextFixture(vars = {}) {

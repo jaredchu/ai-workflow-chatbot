@@ -113,7 +113,7 @@ export function updatePurchase(text, previous = {}, awaitingDetails = false) {
 
   const open = openSurf.test(text);
   const sheltered = shelteredSurf.test(text);
-  const bankWater = /\baround grass\b/i.test(text) ? 'grass' : /\btight creek\b/i.test(text) ? 'creek' : /\bopen water\b/i.test(text) ? 'open' : undefined;
+  const bankWater = /\baround grass\b/i.test(text) ? 'grass' : /\bcreek\b/i.test(text) ? 'creek' : /\bopen water\b/i.test(text) ? 'open' : undefined;
   const water = facts.setting === 'bank' ? bankWater : open && sheltered ? null : open ? 'open' : sheltered ? 'sheltered' : undefined;
   if (water !== undefined) facts.water = water;
 

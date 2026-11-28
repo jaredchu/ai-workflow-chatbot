@@ -1,5 +1,6 @@
 import { priceText, productBySku, productMarkdown, products } from '../public/store/catalog.mjs';
 import { shopPages } from '../public/store/shop-pages.mjs';
+import { createCatalogDiscovery } from './catalog-discovery.mjs';
 import { domain } from './scope.mjs';
 
 export const storeDomain = {
@@ -141,10 +142,13 @@ const aliases = {
 const searchable = text => text.toLowerCase().replace(/[^a-z0-9-]+/g, ' ').trim();
 const productNames = new Map(products.map(product => [product.sku,
   [product.sku, product.name, product.name + ' ' + product.sku, ...(aliases[product.sku] ?? [])].map(searchable)]));
+const catalogDiscovery = createCatalogDiscovery(products, aliases);
+export const discoverCatalogQuestion = catalogDiscovery.question;
 
 function namedProduct(text) {
   const name = searchable(text.replace(/^the\s+/i, ''));
-  return products.find(product => productNames.get(product.sku).includes(name));
+  const matches = products.filter(product => productNames.get(product.sku).includes(name));
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 export function citedProductsMatch(text, sources, manifest) {
@@ -168,21 +172,36 @@ export function citedProductSkus(sources, manifest) {
 
 export function productFollowUp(text, skus, pending) {
   const included = /^(?:what(?:['’]s| is) included(?: (?:with|in) (.+?))?|what does (.+?) come with|what comes with (.+?))[?.!]*$/i.exec(text);
-  const stock = /^is (.+?) in stock[?.!]*$/i.exec(text);
+  const stock = /^(?:is|are) (.+?) in stock[?.!]*$/i.exec(text);
   const attribute = included ? 'included' : stock ? 'stock' : pending;
   if (!attribute) return;
-  const subject = included?.[1] || included?.[2] || included?.[3] || stock?.[1];
-  let product = namedProduct(subject ?? text.replace(/[?.!]+$/, ''));
-  if (!included && !stock && !product) return;
+  const explicit = Boolean(included || stock);
+  const subject = explicit ? included?.[1] || included?.[2] || included?.[3] || stock?.[1] : text.replace(/[?.!]+$/, '');
   const implicit = !subject || /^(?:it|that|this)(?: (?:kit|item|product))?$/i.test(subject);
-  if (!product && implicit && skus.length === 1) product = productBySku.get(skus[0]);
-  return { attribute, product, implicit };
+  const named = subject ? namedProduct(subject) : undefined;
+  const match = !named && !implicit ? catalogDiscovery.identify(subject) : undefined;
+  const referredType = explicit && /^(?:the|this|that) (rod|reel)$/i.exec(subject ?? '')?.[1].toLowerCase();
+  let candidates = [];
+  if (match?.kind === 'category') {
+    if (referredType) {
+      candidates = match.products.filter(product =>
+        skus.includes(product.sku) && searchable(product.name).split(' ').includes(referredType));
+    }
+    if (stock && !candidates.length) return;
+  } else if (match) {
+    candidates = match.products.filter(product => explicit || !skus.length || skus.includes(product.sku));
+  }
+  const product = named ?? (candidates.length === 1 ? candidates[0] : undefined)
+    ?? (explicit && implicit && skus.length === 1 ? productBySku.get(skus[0]) : undefined);
+  if (!explicit && !product && candidates.length < 2) return;
+  const ambiguity = candidates.length > 1 ? { names: candidates.slice(0, 4).map(item => item.name), products: candidates } : undefined;
+  return { attribute, product, implicit, ambiguity };
 }
 
 export function productAttributeReply(attribute, product, evidence, manifest) {
   const value = attribute === 'included' ? product.includes : product.stock ? 'In stock' : 'Out of stock';
   const document = manifest.find(entry => entry.sku === product.sku);
-  const normalized = text => text.toLowerCase().replace(/\\s+/g, ' ').trim();
+  const normalized = text => text.toLowerCase().replace(/\s+/g, ' ').trim();
   if (!document || !evidence.some(item => item.key === document.key && normalized(item.text).includes(normalized(value)))) return;
   return {
     status: 'answered',

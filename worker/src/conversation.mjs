@@ -3,8 +3,9 @@ import { selectProvider } from '../../src/providers.mjs';
 import { catalog } from '../domain/catalog.mjs';
 import { productBySku } from '../public/store/catalog.mjs';
 import { buyingAdvice, purchaseBoundary, purchaseContext, updatePurchase } from '../domain/buying.mjs';
+import { discoveryClarification } from '../domain/catalog-discovery.mjs';
 import {
-  acceptedStoreOffer, cartActionsForSources, catalogDetailProduct, citedProductSkus, customDocumentsForQuestion,
+  acceptedStoreOffer, cartActionsForSources, catalogDetailProduct, citedProductSkus, customDocumentsForQuestion, discoverCatalogQuestion,
   previousStoreTurn, productAttributeReply, productFollowUp, resolveCartRequest, shopPageForQuestion,
   storeDomain, storefrontCatalog, storefrontSmallTalk, storefrontSubject,
 } from '../domain/store.mjs';
@@ -144,18 +145,32 @@ export class Conversation {
     const followUp = !namedProduct && ['unrelated', 'follow_up'].includes(decision.reason) && grounded?.sources.length === 1;
     const previousKey = !freshPurchase && followUp ? grounded.sources[0].key : undefined;
     const namedPage = store ? shopPageForQuestion(detail) : undefined;
+    const hasCustomSearch = store && this.env.KNOWLEDGE_SOURCE === 'ai-search' && typeof this.env.CUSTOM_SEARCH?.search === 'function';
     const attribute = store && !namedPage ? productFollowUp(detail, shopper.products, shopper.attribute) : undefined;
     if (attribute && !attribute.product) {
-      const reply = 'Which product do you mean? Please tell me its name.';
+      const reply = attribute.ambiguity ? discoveryClarification(attribute.ambiguity) : 'Which product do you mean? Please tell me its name.';
+      const choices = attribute.ambiguity?.products.slice(0, 4).map(item => item.sku);
       return this.commit(answerState, turnId, text, { status: STATUS.CLARIFY, reply, sources: [] }, false,
-        { ...shopper, products: attribute.implicit ? shopper.products : [], attribute: attribute.attribute });
+        { ...shopper, products: choices ?? (attribute.implicit ? shopper.products : []), attribute: attribute.attribute });
     }
-    const product = attribute?.product ?? namedProduct;
-    const hasCustomSearch = store && this.env.KNOWLEDGE_SOURCE === 'ai-search' && typeof this.env.CUSTOM_SEARCH?.search === 'function';
-    const candidate = store && !namedPage && !product && !offer
+    const explicitProduct = attribute?.product ?? namedProduct;
+    let discovery = store && !namedPage && !explicitProduct ? discoverCatalogQuestion(detail) : undefined;
+    const contextualMatch = discovery?.contextual && !discovery.exact;
+    const candidate = store && !namedPage && !explicitProduct && !offer && (!discovery || contextualMatch)
       ? updatePurchase(subject, shopper.facts, shopper.intake !== null) : undefined;
-    const shopPage = namedPage ?? (store && !product && !candidate?.consultation ? shopPageForQuestion(detail, previousKey) : undefined);
-    const purchase = shopPage ? undefined : candidate;
+    // A short continuation about the same care note can contain a catalog noun
+    // such as "sleeve". An explicit product name still starts a product search.
+    if (contextualMatch && hasCustomSearch && (customDocumentsForQuestion(detail, previousKey).length
+        || shopper.intake !== null && candidate?.consultation)) discovery = undefined;
+    if (discovery?.kind === 'ambiguous') {
+      const reply = discoveryClarification(discovery);
+      return this.commit(answerState, turnId, text, { status: STATUS.CLARIFY, reply, sources: [] }, false,
+        { ...shopper, products: [], attribute: null });
+    }
+    const product = explicitProduct ?? (discovery?.kind === 'product' ? discovery.products[0] : undefined);
+    const shopPage = namedPage ?? (store && !product && !discovery && !candidate?.consultation
+      ? shopPageForQuestion(detail, previousKey) : undefined);
+    const purchase = shopPage || discovery ? undefined : candidate;
     const changed = purchase?.applies;
     let nextShopper = changed
       ? { ...shopper, facts: purchase.facts, ...(purchase.reset && { intake: null, products: [], attribute: null }) }
@@ -168,7 +183,7 @@ export class Conversation {
       return this.commit(answerState, turnId, text, { status, reply: buying.reply, sources: [] }, false,
         { ...nextShopper, intake: buying.pending?.steps ?? null });
     }
-    const custom = hasCustomSearch
+    const custom = hasCustomSearch && !discovery
       ? (buying ? [buying.document] : customDocumentsForQuestion(subject, shopPage ? undefined : previousKey)).filter(document =>
         !this.catalog.some(entry => entry.key === document.key || entry.aliases?.includes(document.key)))
       : [];
@@ -176,7 +191,7 @@ export class Conversation {
       const reply = 'I’ll use that for your current shopping request.';
       return this.commit(answerState, turnId, text, { status: 'casual', reply, sources: [] }, false, nextShopper);
     }
-    const knownSubject = product || shopPage || buying || custom.length > 0 || purchase?.applies;
+    const knownSubject = product || discovery || shopPage || buying || custom.length > 0 || purchase?.applies;
     const smallTalk = store && !knownSubject && ['unrelated', 'greeting'].includes(decision.reason);
     if (decision.status === SCOPE.OFF_TOPIC && !(decision.reason === 'unrelated' && (knownSubject || smallTalk))) {
       return this.commit(state, turnId, text, { status: STATUS.REFUSED, reply: this.domain.messages.refuse, sources: [] }, false);
@@ -212,15 +227,18 @@ export class Conversation {
         ? purchaseContext(nextShopper.facts) : '';
       const shopperQuestion = context ? `${context}\n${text}` : text;
       const attributeQuery = attribute?.attribute === 'included' ? 'In the package. What is included?' : 'Availability. Is it in stock?';
-      const query = attribute ? `${target.name}: ${attributeQuery}`
-        : buying ? `${target.name}: ${context}\n${subject}`
-          : shopPage ? `${shopPage.title}: ${subject}`
-            : context ? `${context}\n${subject}` : subject;
-      const messages = searchMessages(answerState.history, query, { historyMessages: limits.searchHistoryMessages });
+      let query = context ? `${context}\n${subject}` : subject;
+      if (attribute) query = `${target.name}: ${attributeQuery}`;
+      else if (buying) query = `${target.name}: ${query}`;
+      else if (shopPage) query = `${shopPage.title}: ${subject}`;
+      else if (discovery) query = `${discovery.names.join(', ')}: ${subject}`;
+      const messages = searchMessages(discovery ? [] : answerState.history, query, { historyMessages: limits.searchHistoryMessages });
       const budget = !target && purchase?.asksRecommendation ? nextShopper.facts.budget : undefined;
+      const eligibleSkus = discovery && new Set(discovery.products.map(item => item.sku));
       const sources = shopPage
         ? this.catalog.filter(entry => entry.policy === shopPage.slug)
         : this.catalog.filter(entry => !entry.policy && (!target || entry.sku === target.sku)
+          && (!eligibleSkus || eligibleSkus.has(entry.sku))
           && (budget === undefined || productBySku.get(entry.sku)?.price <= budget));
       const supplemental = custom.length ? { source: this.env.CUSTOM_SEARCH, catalog: custom } : undefined;
       let evidence = await retrieve(this.searchSource(settings), messages, sources, limits, supplemental);
