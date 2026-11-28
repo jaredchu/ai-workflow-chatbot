@@ -60,6 +60,25 @@ storefront hostname.
 
 ## Hosted verification
 
+### Branded storefront
+
+The [Lantern Cove storefront](https://lanterncove.jaredchu.com/) runs on Worker
+version `63a77e22-1fe6-41c4-8f5a-b65881329e80` from
+[source `54a6063`](https://github.com/jaredchu/ai-workflow-chatbot/commit/54a60634be777939218da6e22733bb5894018d3f).
+The old Worker address returns a permanent redirect that preserves the path and
+query. All 24 sitemap URLs return HTTP 200 and declare their own canonical URLs.
+The cart and legacy Markdown catalog carry `noindex` directives. The About page
+credits NavSEO. GitHub and the CV point to the branded storefront.
+
+AI Search reindexed 23 catalog and shop policy pages fetched over HTTPS from
+the branded domain. A protected preview with DeepSeek V4.1 Flash and the live
+index cited the $6.95 shipping policy, answered an Alaska follow-up, prepared a
+two-pliers confirmation, and refused counting. Production retained the IP
+rate limit and shared daily cap. Turnstile displayed on the branded hostname
+and rejected missing and invalid tokens.
+
+### Expanded storefront
+
 The expanded storefront deployed from [source `42c998d`](https://github.com/jaredchu/ai-workflow-chatbot/commit/42c998d293fe397e18e64f779030f82c56ca979c)
 as Worker version `9c4dcee7-2b8a-4e91-a946-cd3f84bea086`. The public site serves 18 product
 pages plus about, shipping, returns, privacy, and contact pages. AI Search
