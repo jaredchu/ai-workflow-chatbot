@@ -60,6 +60,18 @@ storefront hostname.
 
 ## Hosted verification
 
+The expanded storefront deployed from [source `42c998d`](https://github.com/jaredchu/ai-workflow-chatbot/commit/42c998d293fe397e18e64f779030f82c56ca979c)
+as Worker version `9c4dcee7-2b8a-4e91-a946-cd3f84bea086`. The public site serves 18 product
+pages plus about, shipping, returns, privacy, and contact pages. AI Search
+indexed all 23 pages fetched from the public site. The live-index preview
+with DeepSeek V4.1 Flash cited the shipping page, kept context for an Alaska
+follow-up, cited the pliers, and prepared a two-unit cart confirmation.
+Browser checks verified Enter, Shift+Enter, composition handling, the
+confirmed cart and mobile layout. Production retained Turnstile, the
+10-per-minute rate limit, and the 200-turn daily cap.
+
+### Public Turnstile release
+
 The managed Turnstile deployment (`c988e21c-c62b-4acf-88bf-7ffb9bbbd2c8`)
 serves the public guide without an access code. Production rejected missing
 and invalid tokens, Cloudflare confirmed the 10-per-minute IP limit and
