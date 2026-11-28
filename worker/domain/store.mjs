@@ -1,24 +1,79 @@
 import { priceText, productBySku, productMarkdown, products } from '../public/store/catalog.mjs';
+import { shopPages } from '../public/store/shop-pages.mjs';
+import { domain } from './scope.mjs';
+
+export const storeDomain = {
+  ...domain,
+  purpose: 'choosing tackle and understanding Lantern Cove’s sample shop policies',
+  messages: {
+    ...domain.messages,
+    refuse: 'I can help with Lantern Cove’s tackle and sample shop policies. Ask about gear, shipping, returns, or privacy.',
+    fallback: 'I couldn’t find that in the sample catalog or shop information.',
+  },
+};
+
+export function shopPageMarkdown(page) {
+  return ['# ' + page.title, '## Overview', page.summary,
+    ...page.sections.flatMap(section => ['## ' + section.heading, ...section.paragraphs]),
+  ].join('\n');
+}
+
+const policyQuestions = [
+  ['privacy', /\b(?:privacy|personal data|personal information|cookies?|chat history|delete (?:my )?(?:chat|data)|stor(?:e|ed|es|ing) (?:my )?(?:chats?|messages?))\b/i],
+  ['returns', /\b(?:return policy|returns?|refunds?|exchanges?|warranty|damaged (?:item|order))\b/i],
+  ['shipping', /\b(?:ship(?:ping|ped|s)?|deliver(?:y|ies|ed)?|tracking|dispatch(?:ed)?)\b/i],
+  ['contact', /\b(?:contact (?:the )?(?:shop|store|you)|customer service|shop support|support email|phone number|report a bug)\b/i],
+  ['about', /\b(?:about (?:lantern cove|the shop|the store)|where (?:is|are) (?:the shop|the store|you) (?:based|located)|shop hours|store hours|who (?:runs|owns) (?:the shop|lantern cove))\b/i],
+];
+
+export function shopPageForQuestion(text, previousKey) {
+  const match = policyQuestions.find(([, pattern]) => pattern.test(text));
+  if (match) return shopPages.find(page => page.slug === match[0]);
+  if (previousKey && /^(?:(?:what|how) about|and)\b/i.test(text)) {
+    return shopPages.find(page => previousKey === 'store-' + page.slug + '.md');
+  }
+}
 
 export function storefrontCatalog(origin) {
   const base = origin ? new URL(origin).origin : null;
-  return products.map(product => ({
+  const aliasesFor = path => base ? [base + path, base + path.slice(0, -1)] : [];
+  const productEntries = products.map(product => ({
     key: 'shop-' + product.slug + '.md',
     title: product.name,
     path: product.path,
     sku: product.sku,
     markdown: productMarkdown(product),
-    aliases: base ? [base + product.path, base + product.path.slice(0, -1)] : [],
+    aliases: aliasesFor(product.path),
   }));
+  return productEntries.concat(shopPages.map(page => ({
+    key: 'store-' + page.slug + '.md',
+    title: page.title,
+    path: page.path,
+    policy: page.slug,
+    markdown: shopPageMarkdown(page),
+    aliases: aliasesFor(page.path),
+  })));
 }
 
 const aliases = {
   'LC-BASS-01': ['bank bass kit', 'bank bass kits'],
-  'LC-PIER-02': ['pier combo', 'saltwater pier combo'],
+  'LC-PIER-02': ['pier combo', 'saltwater pier combo', 'pier saltwater combo'],
   'LC-PAN-01': ['panfish kit', 'panfish kits'],
   'LC-LINE-20': ['harbor braid', 'harbor braid spool'],
   'LC-RIG-02': ['pier tackle set', 'terminal tackle set'],
   'LC-BOX-06': ['pocket organizer', 'cove organizer'],
+  'LC-ROD-70': ['drift rod', 'drift spinning rod'],
+  'LC-REEL-30': ['tideglass reel', 'tideglass reels'],
+  'LC-TROUT-08': ['backwater trout kit', 'backwater trout kits'],
+  'LC-SURF-09': ['south jetty kit', 'south jetty kits'],
+  'LC-LEAD-15': ['clearwater leader', 'clearwater leaders'],
+  'LC-MONO-10': ['dockside mono', 'dockside mono spools'],
+  'LC-JIG-13': ['mudline jigs', 'mudline jig set'],
+  'LC-LURE-14': ['silverwake minnows', 'silverwake set'],
+  'LC-PLAS-15': ['pond edge paddletail pack', 'pond edge paddletail packs'],
+  'LC-TRAY-16': ['camp cove tray', 'camp cove trays'],
+  'LC-TOOL-17': ['dockside pliers', 'split ring pliers'],
+  'LC-SLEEVE-18': ['harbor rod sleeves', 'harbor sleeve'],
 };
 
 const searchable = text => text.toLowerCase().replace(/[^a-z0-9-]+/g, ' ').trim();

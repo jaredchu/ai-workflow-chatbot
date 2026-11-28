@@ -20,9 +20,9 @@ integration on the author's CV is a separate project.
   conversation. Decide scope in application code before retrieval or
   generation. Require cited JSON answers and map citations to the catalog
   manifest on the server.
-- Generate static product pages and fixture knowledge from one catalog. Index
+- Generate static product and shop information pages from shared content. Index
   the served site through a native website source or the page synchronization
-  script. Map citations to product pages.
+  script. Map citations to the corresponding pages.
 - Keep demo cart state in the browser. Present a confirmation for the exact
   catalog SKU and quantity before an assistant action changes the cart.
 - Use Turnstile for public chat and retain code mode for restricted testers.
@@ -59,6 +59,14 @@ index. The live configuration uses a managed Turnstile widget scoped to the
 storefront hostname.
 
 ## Hosted verification
+
+The managed Turnstile deployment (`c988e21c-c62b-4acf-88bf-7ffb9bbbd2c8`)
+serves the public guide without an access code. Production rejected missing
+and invalid tokens, Cloudflare confirmed the 10-per-minute IP limit and
+200-turn shared daily cap, and the project owner confirmed the public
+browser flow.
+
+### Access-code release
 
 On November 28, 2026, [source `21b1a4c`](https://github.com/jaredchu/ai-workflow-chatbot/commit/21b1a4ce2fc823d50ede1bff36840c6df5b9ae0e)
 deployed to the [Lantern Cove storefront](https://ai-workflow-chatbot-search.viweb.workers.dev/)

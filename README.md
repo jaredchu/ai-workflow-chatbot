@@ -3,8 +3,9 @@
 A single Cloudflare Worker that answers questions from an approved document
 set and cites its sources. It runs with Durable Object conversations,
 Cloudflare AI Search retrieval, and OpenAI or DeepSeek Chat Completions. The
-sample is **Lantern Cove Tackle**, a fictional tackle shop with six detailed
-product pages, a browser-local cart, and a shopping assistant. The default mode
+sample is **Lantern Cove Tackle**, a fictional tackle shop with 18 detailed
+product pages, five shop information pages, a browser-local cart, and a
+shopping assistant. The default mode
 uses the bundled catalog and deterministic mock replies and needs no keys.
 
 **Looking for the four-skill guide?** It is in
@@ -34,6 +35,7 @@ wrangler dev
 Open `http://localhost:8787/` and choose **Ask the guide**. Try “What tackle
 would you recommend for bass from the bank?” and “What about something
 cheaper?” Open a cited product page for its specifications and stock.
+Use Enter to send a message and Shift+Enter to add a line.
 Ask “Add two Bank Bass kits to my cart” and confirm using the button in the
 reply. Open **Cart** to change quantities or remove items. This demo stores
 the cart in the browser and ends before checkout.
@@ -77,12 +79,12 @@ Details and acceptance checks are in the
    STOREFRONT_ORIGIN=https://shop.example.com node scripts/build-storefront.mjs
    ```
 
-2. Create an AI Search instance named `tackle-shop-website`. For a domain
+2. Create an AI Search instance named `tackle-shop-expanded`. For a domain
    onboarded to the same Cloudflare account, choose the website data source
-   with `/sitemap.xml` and include `**/products/**`. Set the product content
-   selector to `#product-facts` so the index focuses on catalog details. For a
+   with `/sitemap.xml`. The sitemap lists products and shop information pages.
+   Set the content selector to `.index-content` to focus on page content. For a
    `workers.dev` address, start with an empty instance. After deploying,
-   run the site sync in step 4 to index the rendered product pages.
+   run the site sync in step 4 to index the rendered product and shop pages.
    [Cloudflare website data source](https://developers.cloudflare.com/ai-search/configuration/data-source/website/)
 3. The live config defaults to DeepSeek V4.1 Flash (`deepseek-flash`).
    To use OpenAI, set `CHAT_PROVIDER=openai` and its exact Chat Completions
@@ -101,13 +103,13 @@ Details and acceptance checks are in the
 4. For the site-sync route, supply `CLOUDFLARE_ACCOUNT_ID`,
    `CLOUDFLARE_API_TOKEN` with AI Search Edit and Run, and `AI_SEARCH_INSTANCE`
    in your shell environment. The script fetches the deployed sitemap and
-   each product page, then uploads Markdown extracted from the page's
-   structured product data. Use `--out <folder>` instead of `--upload`
+   each catalog and shop page, then uploads Markdown extracted from its
+   structured data. Use `--out <folder>` instead of `--upload`
    to review the extracted files first. Repeat the sync after changing the
    published catalog.
 
    ```sh
-   AI_SEARCH_INSTANCE=tackle-shop-website node scripts/sync-store-search.mjs https://shop.example.com --upload
+   AI_SEARCH_INSTANCE=tackle-shop-expanded node scripts/sync-store-search.mjs https://shop.example.com --upload
    ```
 
 5. Wait until AI Search has indexed the product pages. Ask the live guide
@@ -120,8 +122,13 @@ To restrict chat to testers, set `CHAT_ACCESS_MODE=code` and
 Worker secret. Both modes use the same rate limit and daily upstream cap.
 
 For a local test against your account's index, copy
-[the example](.dev.vars.example) to `.dev.vars.live` and run
-`wrangler dev --env live`. The AI Search binding connects to Cloudflare.
+[the example](.dev.vars.example) to `.dev.vars.live` and set the provider
+key and a local access code. Start the Worker in local code mode because
+the public widget is scoped to the deployed hostname.
+
+```sh
+wrangler dev --env live --var CHAT_ACCESS_MODE:code --var TURNSTILE_REQUIRED:false
+```
 
 ## Adapt it to another domain
 

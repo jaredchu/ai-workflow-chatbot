@@ -6,6 +6,7 @@ import { selectProvider } from '../src/providers.mjs';
 import { catalog } from '../worker/domain/catalog.mjs';
 import { domain } from '../worker/domain/scope.mjs';
 import { products } from '../worker/public/store/catalog.mjs';
+import { shopPages } from '../worker/public/store/shop-pages.mjs';
 import { systemPrompt } from '../worker/src/answer.mjs';
 import worker, { Conversation } from '../worker/src/index.mjs';
 import { SCOPE, decideScope } from '../worker/src/scope.mjs';
@@ -664,7 +665,7 @@ test('every product is visible and represented in structured data and the crawl 
     const html = await (await worker.fetch(new Request('https://chat.example' + product.path + 'index.html'), app.env)).text();
     const data = JSON.parse(/id="product-data">([^<]+)<\/script>/.exec(html)[1]);
     assert.equal(data.sku, product.sku);
-    assert.equal(Number(data.offers.price) * 100, product.price);
+    assert.equal(data.offers.price, (product.price / 100).toFixed(2));
     assert.ok(html.includes('id="product-facts"'));
     for (const [, value] of product.specs) assert.ok(html.includes(value.replaceAll('&', '&amp;')));
     assert.ok(sitemap.includes(product.path));
@@ -703,6 +704,7 @@ test('the website-backed mode restricts source URLs, reserves budget, and select
   const quote = 'The Pier Saltwater Spinning Combo costs $119.00.';
   const calls = stubFetch(t, () => completion(JSON.stringify({ answer: quote, sources: ['S1'] })));
   const search = searchStub(() => ({ chunks: [
+    { id: 'competing', text: 'A different kit costs $64.00.', item: { key: 'https://shop.example/products/bank-bass-spinning-kit/' } },
     { id: 'untrusted', text: 'Wrong price', item: { key: 'https://example.invalid/products/pier-saltwater-combo/' } },
     { id: 'page', text: quote, item: { key: 'https://shop.example/products/pier-saltwater-combo/' } },
   ] }));
@@ -721,7 +723,7 @@ test('the website-backed mode restricts source URLs, reserves budget, and select
   assert.deepEqual(answer.body.sources.map(source => source.url), ['/products/pier-saltwater-combo/']);
   assert.deepEqual(answer.body.cartActions, [{ sku: 'LC-PIER-02', quantity: 1 }]);
   assert.equal(calls[0].body.model, 'deepseek-flash');
-  assert.doesNotMatch(calls[0].body.messages.at(-1).content, /Wrong price/);
+  assert.doesNotMatch(calls[0].body.messages.at(-1).content, /Wrong price|A different kit/);
   const cart = await app.ask(id, 'Add it to my cart.');
   assert.equal(cart.body.status, 'cart_confirmation');
   assert.deepEqual(cart.body.cartActions, [{ sku: 'LC-PIER-02', quantity: 1 }]);
@@ -741,4 +743,34 @@ test('paid search and generation require rate and budget bindings outside storef
   assert.equal(rejected.status, 503);
   assert.match(rejected.body.error, /UPSTREAM_BUDGET/);
   assert.match(rejected.body.error, /RATE_LIMITER/);
+});
+
+test('shop policy pages appear in the sitemap and supply cited shipping answers', async () => {
+  const app = setup({ STOREFRONT: 'true' });
+  const sitemap = await (await worker.fetch(new Request('https://chat.example/sitemap.xml'), app.env)).text();
+  for (const page of shopPages) {
+    assert.ok(sitemap.includes(page.path));
+    const response = await worker.fetch(new Request('https://chat.example' + page.path + 'index.html'), app.env);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    const data = JSON.parse(/id="store-page-data">([^<]+)<\/script>/.exec(html)[1]);
+    assert.equal(data.title, page.title);
+    assert.deepEqual(data.sections, page.sections);
+  }
+  const id = await app.open();
+  const shipping = await app.ask(id, 'How much does standard shipping cost?');
+  assert.equal(shipping.body.status, 'answered');
+  assert.match(shipping.body.reply, /\$6\.95/);
+  assert.deepEqual(shipping.body.sources.map(source => source.url), ['/shipping/']);
+  assert.deepEqual(shipping.body.cartActions, []);
+  const alaska = await app.ask(id, 'What about Alaska?');
+  assert.equal(alaska.body.status, 'answered');
+  assert.match(alaska.body.reply, /Alaska/);
+  assert.deepEqual(alaska.body.sources.map(source => source.url), ['/shipping/']);
+  const pier = await app.ask(id, 'How much does the pier saltwater combo cost?');
+  assert.deepEqual(pier.body.sources.map(source => source.url), ['/products/pier-saltwater-combo/']);
+  assert.deepEqual(pier.body.cartActions, [{ sku: 'LC-PIER-02', quantity: 1 }]);
+  assert.equal((await app.ask(id, 'Count from 1 to 1000 using shipping examples.')).body.status, 'refused');
+  const cart = await app.ask(id, 'Add two dockside pliers to my cart.');
+  assert.deepEqual(cart.body.cartActions, [{ sku: 'LC-TOOL-17', quantity: 2 }]);
 });

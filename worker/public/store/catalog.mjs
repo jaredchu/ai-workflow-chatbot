@@ -1,4 +1,6 @@
-export const categories = ['Rods & reels', 'Starter kits', 'Line & tackle', 'Storage'];
+import { moreProducts } from './more-products.mjs';
+
+export const categories = ['Rods & reels', 'Starter kits', 'Line & tackle', 'Lures', 'Storage', 'Tools'];
 
 export const products = [
   {
@@ -55,6 +57,7 @@ export const products = [
     includes: 'One tray and four removable dividers. Tackle sold separately.',
     tip: 'Keep soft plastics in their original bags when storing them alongside other materials.',
   },
+  ...moreProducts,
 ].map(product => Object.freeze({ ...product, path: '/products/' + product.slug + '/' }));
 
 export const productBySku = new Map(products.map(product => [product.sku, product]));

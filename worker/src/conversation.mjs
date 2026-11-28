@@ -1,7 +1,7 @@
 import { ChatError } from '../../src/errors.mjs';
 import { selectProvider } from '../../src/providers.mjs';
 import { catalog } from '../domain/catalog.mjs';
-import { cartActionsForSources, catalogDetailProduct, resolveCartRequest, storefrontCatalog } from '../domain/store.mjs';
+import { cartActionsForSources, catalogDetailProduct, resolveCartRequest, shopPageForQuestion, storeDomain, storefrontCatalog } from '../domain/store.mjs';
 import { reserveUpstreamBudget } from './abuse.mjs';
 import { domain } from '../domain/scope.mjs';
 import { STATUS, buildAnswerMessages, fallback, mockAnswer, verifyAnswer } from './answer.mjs';
@@ -25,7 +25,9 @@ export class Conversation {
     this.state = null;
     this.inFlight = null;
     this.fixture = null;
-    this.catalog = env.STOREFRONT === 'true' ? storefrontCatalog(env.STOREFRONT_ORIGIN) : catalog;
+    this.storefront = env.STOREFRONT === 'true';
+    this.catalog = this.storefront ? storefrontCatalog(env.STOREFRONT_ORIGIN) : catalog;
+    this.domain = this.storefront ? storeDomain : domain;
     this.ready = ctx.blockConcurrencyWhile(async () => {
       this.state = (await ctx.storage.get(STATE_KEY)) ?? null;
     });
@@ -95,18 +97,23 @@ export class Conversation {
   }
 
   async answer(state, turnId, text) {
-    const decision = decideScope(text, { hasContext: state.history.length > 0 }, domain);
-    const store = this.env.STOREFRONT === 'true';
+    const decision = decideScope(text, { hasContext: state.history.length > 0 }, this.domain);
+    const store = this.storefront;
     if (store && ['unrelated', 'domain', 'follow_up', 'needs_subject'].includes(decision.reason)) {
       const cartRequest = resolveCartRequest(text, state.turns);
       if (cartRequest) return this.commit(state, turnId, text, cartRequest, false);
     }
     const product = store ? catalogDetailProduct(text) : null;
-    if (decision.status === SCOPE.OFF_TOPIC && !(decision.reason === 'unrelated' && product)) {
-      return this.commit(state, turnId, text, { status: STATUS.REFUSED, reply: domain.messages.refuse, sources: [] }, false);
+    const previous = state.turns.at(-1)?.result;
+    const followUp = !product && ['unrelated', 'follow_up'].includes(decision.reason)
+      && previous?.status === STATUS.ANSWERED && previous.sources.length === 1;
+    const shopPage = store ? shopPageForQuestion(text, followUp ? previous.sources[0].key : undefined) : undefined;
+    const knownSubject = product || shopPage;
+    if (decision.status === SCOPE.OFF_TOPIC && !(decision.reason === 'unrelated' && knownSubject)) {
+      return this.commit(state, turnId, text, { status: STATUS.REFUSED, reply: this.domain.messages.refuse, sources: [] }, false);
     }
-    if (decision.status === SCOPE.CLARIFY && !product) {
-      return this.commit(state, turnId, text, { status: STATUS.CLARIFY, reply: domain.messages.clarify, sources: [] }, false);
+    if (decision.status === SCOPE.CLARIFY && !knownSubject) {
+      return this.commit(state, turnId, text, { status: STATUS.CLARIFY, reply: this.domain.messages.clarify, sources: [] }, false);
     }
 
     const settings = readSettings(this.env);
@@ -121,13 +128,16 @@ export class Conversation {
     try {
       if (settings.upstream) await reserveUpstreamBudget(this.env);
       this.assertActive(pendingState);
-      const messages = searchMessages(state.history, text, { historyMessages: limits.searchHistoryMessages });
-      const sources = product ? this.catalog.filter(entry => entry.sku === product.sku) : this.catalog;
+      const query = shopPage ? shopPage.title + ': ' + text : text;
+      const messages = searchMessages(state.history, query, { historyMessages: limits.searchHistoryMessages });
+      const sources = shopPage
+        ? this.catalog.filter(entry => entry.policy === shopPage.slug)
+        : this.catalog.filter(entry => !entry.policy && (!product || entry.sku === product.sku));
       const evidence = await retrieve(this.searchSource(settings), messages, sources, limits);
       this.assertActive(pendingState);
-      if (!evidence.length) return await this.commit(pendingState, turnId, text, fallback(domain, 'no_evidence'), true);
+      if (!evidence.length) return await this.commit(pendingState, turnId, text, fallback(this.domain, 'no_evidence'), true);
       const raw = await this.generate(settings, { messages, evidence, history: state.history, text, attempts });
-      const result = verifyAnswer(raw, evidence, this.catalog, domain, limits);
+      const result = verifyAnswer(raw, evidence, this.catalog, this.domain, limits);
       if (store && result.status === STATUS.ANSWERED) result.cartActions = cartActionsForSources(result.sources, this.catalog);
       return await this.commit(pendingState, turnId, text, result, true);
     } catch (error) {
@@ -152,7 +162,7 @@ export class Conversation {
 
   searchSource(settings) {
     if (settings.knowledge === 'ai-search') return this.env.SUPPORT_SEARCH;
-    this.fixture ??= createFixtureSearch(this.env.ASSETS, this.catalog, domain);
+    this.fixture ??= createFixtureSearch(this.env.ASSETS, this.catalog, this.domain);
     return this.fixture;
   }
 
@@ -161,7 +171,7 @@ export class Conversation {
       if (settings.mockFailFirstAttempt && attempts === 1) {
         throw appError(503, 'upstream_error', 'Simulated provider outage. Retry this message.', { retryable: true });
       }
-      return mockAnswer(messages, evidence, domain);
+      return mockAnswer(messages, evidence, this.domain);
     }
     let provider;
     try {
@@ -169,7 +179,7 @@ export class Conversation {
     } catch {
       throw appError(503, 'setup_required', 'Live setup is incomplete. Check CHAT_PROVIDER, CHAT_MODEL, and the provider key.');
     }
-    const prompt = buildAnswerMessages({ domain, history, text, evidence, historyMessages: limits.promptHistoryMessages });
+    const prompt = buildAnswerMessages({ domain: this.domain, history, text, evidence, historyMessages: limits.promptHistoryMessages });
     return provider.complete(prompt, { attempt: attempts, responseFormat: 'json' });
   }
 

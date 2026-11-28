@@ -227,6 +227,18 @@ form.addEventListener('submit', event => {
   input.value = '';
   sendMessage(text);
 });
+input.enterKeyHint = 'send';
+input.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+  // Enter that confirms an IME candidate must not send. Safari ends composition before this
+  // keydown, so isComposing is false there and only keyCode 229 identifies it.
+  if (event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  if (send.disabled) return;
+  // Go through the form so the Send button's validation and submit handler stay the only path.
+  if (typeof form.requestSubmit === 'function') form.requestSubmit(send);
+  else send.click();
+});
 retry.addEventListener('click', () => {
   if (failedTurn && !busy) void attempt(failedTurn);
 });

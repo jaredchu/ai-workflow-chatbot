@@ -98,7 +98,7 @@ h1,h2,h3,p { margin-top:0; }
 .assistant-add { white-space:normal; text-align:left; }
 .sources { padding-left:18px; margin:6px 0; }.examples { display:grid; gap:6px; }
 .examples button,.feedback button { text-align:left; background:#eef2e0; padding:6px 8px; border:1px solid var(--line); border-radius:4px; color:var(--ink); font-size:.8rem; }
-.composer { display:flex; align-items:end; gap:7px; border-top:1px solid var(--line); padding:10px 14px; }
+.composer { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:7px; border-top:1px solid var(--line); padding:10px 14px; }
 .composer textarea,.chat-access input { width:100%; min-width:0; padding:8px; border:1px solid #bbc4b4; border-radius:4px; resize:vertical; }
 .composer button { background:var(--green); color:white; border:0; border-radius:4px; padding:9px 13px; font-weight:700; }
 .feedback,.chat-access { padding:9px 14px; font-size:.8rem; overflow:auto; }.feedback { background:#fff0d7; }.feedback p { margin:0 0 6px; }
@@ -110,3 +110,25 @@ h1,h2,h3,p { margin-top:0; }
  .detail-top,.detail-sections,.cart-layout { grid-template-columns:1fr; }.guide-promo,.site-foot { align-items:start; flex-direction:column; }
 }
 @media(max-width:420px) { .site-head { grid-template-columns:1fr auto; }.site-head nav { display:none; }.guide-float { right:12px; bottom:12px; }.card-bottom { align-items:start; flex-direction:column; }.cart-row { grid-template-columns:1fr auto; } }
+
+.tile-6,.tile-7,.tile-8,.tile-9,.tile-10,.tile-11 { background-image:url('/media/tackle-collection-rigs.jpg'); }
+.tile-12,.tile-13,.tile-14,.tile-15,.tile-16,.tile-17 { background-image:url('/media/tackle-collection-accessories.jpg'); }
+.tile-7,.tile-13 { background-position:50% 0; }
+.tile-8,.tile-14 { background-position:100% 0; }
+.tile-9,.tile-15 { background-position:0 100%; }
+.tile-10,.tile-16 { background-position:50% 100%; }
+.tile-11,.tile-17 { background-position:100% 100%; }
+.store-links { display:flex; flex-wrap:wrap; gap:10px 26px; padding-block:18px; border-bottom:1px solid var(--line); font-size:.9rem; }
+.store-links a,.shop-page nav a { color:var(--green); }
+.site-foot > div { display:grid; gap:14px; }
+.site-foot nav,.shop-page nav { display:flex; flex-wrap:wrap; gap:10px 20px; }
+.shop-page { padding-block:36px 70px; }
+.shop-page article { max-width:720px; margin-top:24px; }
+.shop-page h1 { font-size:clamp(2.8rem,6vw,5rem); margin-block:0 14px; }
+.shop-page h2 { font-size:clamp(1.45rem,2.8vw,2rem); margin-block:0 8px; }
+.shop-page section { margin-block:28px; }
+.shop-page p { line-height:1.65; }
+.shop-page .page-lead { font-size:1.08rem; color:var(--green); }
+.shop-page nav { margin-top:34px; padding-top:18px; border-top:1px solid var(--line); }
+#composer-keys { grid-column:1 / -1; margin:0; color:var(--muted); font-size:.7rem; }
+@media (pointer:coarse) { #composer-keys { display:none; } }

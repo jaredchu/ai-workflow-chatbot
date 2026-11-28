@@ -1,6 +1,8 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { products } from '../worker/public/store/catalog.mjs';
+import { shopPages } from '../worker/public/store/shop-pages.mjs';
+import { shopPageMarkdown } from '../worker/domain/store.mjs';
 
 const args = process.argv.slice(2);
 const site = new URL(args[0] ?? 'http://127.0.0.1:8787/');
@@ -34,12 +36,12 @@ async function siteText(url) {
 
 const sitemap = await siteText(new URL('/sitemap.xml', site));
 const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => url);
-const expectedUrls = products.map(item => new URL(item.path, site).href);
+const expectedUrls = [...products, ...shopPages].map(item => new URL(item.path, site).href);
 if (urls.length !== expectedUrls.length || new Set(urls).size !== urls.length || urls.some(url => !expectedUrls.includes(url))) {
-  throw new Error('The served sitemap must list every known product on this origin. Set STOREFRONT_ORIGIN and rebuild before publishing.');
+  throw new Error('The served sitemap must list every known product and shop page on this origin. Set STOREFRONT_ORIGIN and rebuild before publishing.');
 }
 
-const documents = await Promise.all(products.map(async product => {
+async function productDocument(product) {
   const href = new URL(product.path, site).href;
   const html = await siteText(href);
   const raw = /<script type="application\/ld\+json" id="product-data">([\s\S]*?)<\/script>/.exec(html)?.[1];
@@ -63,8 +65,29 @@ const documents = await Promise.all(products.map(async product => {
       '## Specifications', ...facts,
       '## Source', 'Product page: ' + href].join('\n') + '\n',
   };
-}));
+}
 
+async function policyDocument(page) {
+  const href = new URL(page.path, site).href;
+  const html = await siteText(href);
+  const raw = /<script type="application\/json" id="store-page-data">([\s\S]*?)<\/script>/.exec(html)?.[1];
+  if (!raw) throw new Error('Missing shop information on ' + page.path);
+  const data = JSON.parse(raw);
+  if (data.url !== href || data.slug !== page.slug || data.path !== page.path ||
+      typeof data.title !== 'string' || typeof data.summary !== 'string' ||
+      !Array.isArray(data.sections) || !data.sections.length) {
+    throw new Error('Invalid shop information on ' + page.path);
+  }
+  for (const section of data.sections) {
+    if (typeof section?.heading !== 'string' || !Array.isArray(section.paragraphs) ||
+        !section.paragraphs.length || section.paragraphs.some(paragraph => typeof paragraph !== 'string')) {
+      throw new Error('Invalid shop information section on ' + page.path);
+    }
+  }
+  return { key: 'store-' + page.slug + '.md', text: shopPageMarkdown(data) + '\n## Source\nShop page: ' + href + '\n' };
+}
+
+const documents = await Promise.all([...products.map(productDocument), ...shopPages.map(policyDocument)]);
 if (upload) {
   const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token, AI_SEARCH_INSTANCE: instance } = process.env;
   if (!/^[a-f0-9]{32}$/i.test(account ?? '') || !token || !/^[a-z0-9-]+$/.test(instance ?? '')) {
@@ -81,10 +104,10 @@ if (upload) {
     const receipt = await response.json().catch(() => ({}));
     if (!response.ok || !receipt.success) throw new Error('AI Search rejected ' + document.key + ' (HTTP ' + response.status + ').');
   }
-  console.log('Uploaded ' + documents.length + ' website-derived product documents. Wait for indexing before testing retrieval.');
+  console.log('Uploaded ' + documents.length + ' website-derived catalog and shop documents. Wait for indexing before testing retrieval.');
 } else {
   const folder = resolve(args[2]);
   await mkdir(folder, { recursive: true });
   for (const document of documents) await writeFile(join(folder, document.key), document.text);
-  console.log('Fetched ' + documents.length + ' product pages and wrote their AI Search documents.');
+  console.log('Fetched ' + documents.length + ' catalog and shop pages and wrote their AI Search documents.');
 }
