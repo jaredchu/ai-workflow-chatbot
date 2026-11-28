@@ -124,10 +124,13 @@ function renderChallenge() {
   if (!siteKey || challengeWidget !== undefined) return Promise.resolve();
   verification.hidden = false;
   challengeScript ??= new Promise((resolve, reject) => {
-    if (window.turnstile) return resolve();
+    if (typeof window.turnstile?.render === 'function') return resolve();
     const script = document.createElement('script');
     script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-    script.addEventListener('load', resolve, { once: true });
+    script.addEventListener('load', () => {
+      if (typeof window.turnstile?.render === 'function') resolve();
+      else reject(new Error('The Turnstile API did not initialize.'));
+    }, { once: true });
     script.addEventListener('error', reject, { once: true });
     document.head.append(script);
   }).catch(error => { challengeScript = undefined; throw error; });

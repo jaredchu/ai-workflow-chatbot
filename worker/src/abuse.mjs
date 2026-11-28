@@ -82,7 +82,7 @@ export async function verifyTurnstile(request, env, token, fetchImpl = fetch) {
   let result;
   try {
     const response = await fetchImpl(siteverifyUrl, {
-      method: 'POST', body, redirect: 'error', signal: AbortSignal.timeout(5_000),
+      method: 'POST', body, redirect: 'manual', signal: AbortSignal.timeout(5_000),
     });
     if (!response.ok) throw new Error();
     result = await response.json();

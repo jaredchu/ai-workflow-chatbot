@@ -98,7 +98,7 @@ test('Turnstile rechecks each submission with the edge IP and rejects a replay',
   async function siteverify(url, options) {
     assert.equal(url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
     assert.equal(options.method, 'POST');
-    assert.equal(options.redirect, 'error');
+    assert.equal(options.redirect, 'manual');
     assert.ok(options.signal instanceof AbortSignal);
     assert.deepEqual(Object.fromEntries(options.body), { remoteip: '192.0.2.1', secret: 'test-only-secret', response: 'test-token' });
     return Response.json(++calls === 1 ? verified : { success: false, 'error-codes': ['timeout-or-duplicate'] });
@@ -113,7 +113,12 @@ test('Turnstile rejects wrong action or hostname and masks service errors', asyn
   for (const result of [{ ...verified, hostname: 'other.example' }, { ...verified, action: '' }, { ...verified, success: 'true' }]) {
     await assert.rejects(verifyTurnstile(request, turnstile, 'test-token', async () => Response.json(result)), errorStatus(403));
   }
-  for (const responder of [() => new Response('private failure', { status: 500 }), () => new Response('invalid json'), () => { throw new Error('test-only-secret'); }]) {
+  for (const responder of [
+    () => Response.redirect('https://example.invalid/', 302),
+    () => new Response('private failure', { status: 500 }),
+    () => new Response('invalid json'),
+    () => { throw new Error('test-only-secret'); },
+  ]) {
     await assert.rejects(verifyTurnstile(request, turnstile, 'test-token', responder), error =>
       errorStatus(503)(error) && !/private failure|test-token|test-only-secret/.test(error.message));
   }
