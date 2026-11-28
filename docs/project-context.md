@@ -79,8 +79,9 @@ and replayed a dropped reply on explicit Retry after reload. The temporary
 preview also verified restart after a lost first response and expiry.
 
 The [long-conversation ticket](tickets/retain-long-chat-context.md) is
-implemented and tested locally. The Worker keeps bounded purchase facts
-and product references through long exchanges and policy detours.
+deployed and verified. The public chat retained the purchase budget after
+seven grounded exchanges and a shipping detour, and cited the same product
+for package and availability follow-ups.
 
 ### Open tickets
 

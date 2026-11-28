@@ -1,6 +1,6 @@
 # Retain shopper context in long conversations
 
-**Status** Implemented locally · **Requested by** Project owner
+**Status** Deployed and verified · **Requested by** Project owner
 
 ## Original behavior
 
@@ -63,3 +63,19 @@ budget correction, switching settings, starting a new purchase, older
 stored chats, an interrupted write, and replay without another update.
 The consultation tests use local primary and custom AI Search doubles. A
 stubbed provider captures the long-chat generation prompt.
+
+## Production verification
+
+On 2026-11-28, [source `a00acc6`](https://github.com/jaredchu/ai-workflow-chatbot/commit/a00acc688a92fdce2fed8da292f487aa7d9eb680)
+deployed as Worker version `c3de53c2-d46b-4ece-b88f-a25d4bdd740a` with 100% of
+traffic. The public DeepSeek and AI Search chat passed three checks:
+
+- After seven grounded product exchanges and a shipping detour, a $50
+  budget still ruled out the $64 Bank Bass kit. Raising the budget to $80
+  returned the kit with its product page and the bank-fishing playbook.
+- A separate bank consultation kept its $50 budget while answering an
+  intervening shipping question. The shipping reply cited the policy and
+  gave the $6.95 sample rate. The next reply resumed the consultation.
+- “What’s included?” after the two-source recommendation gave the kit’s
+  actual package contents. “Is it in stock?” then confirmed sample
+  availability. Both replies cited the kit page.
