@@ -121,7 +121,10 @@ async function reserveBudget(env, path, visitor, limitMessage) {
   let status;
   try {
     const namespace = env.UPSTREAM_BUDGET;
-    const budget = namespace.get(namespace.idFromName('global'));
+    const paid = path === '/reserve';
+    const epoch = paid ? env.CHAT_PAID_BUDGET_EPOCH : env.CHAT_OPENING_BUDGET_EPOCH;
+    const name = epoch ? `${paid ? 'paid' : 'opening'}:${epoch}` : 'global';
+    const budget = namespace.get(namespace.idFromName(name));
     const headers = visitor ? { [visitorHeader]: visitor } : {};
     status = (await budget.fetch(`https://budget${path}`, { method: 'POST', headers })).status;
   } catch {

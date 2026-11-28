@@ -30,9 +30,12 @@ The LiveChatAI integration on the author's CV is a separate project.
   sitemap discovery and the `.index-content` selector. Use upload-only
   storage for any off-site Markdown corpus. Keep the page synchronization
   script for deployments without native crawling and map citations to the
-  corresponding pages. Lantern Cove reserves `tackle-shop-expanded` for
-  off-site Markdown. Restore website Markdown to a separate instance if a
-  search rollback is needed.
+  corresponding pages. Lantern Cove binds `tackle-shop-expanded` as
+  `CUSTOM_SEARCH` for approved off-site Markdown. Topic matches query both
+  bindings. A custom search failure leaves website evidence available. The
+  app cites off-site Markdown by its approved title and keeps clickable
+  website citations. Restore website Markdown to a separate
+  instance if a search rollback is needed.
 - Keep demo cart state in the browser. Present a confirmation for the exact
   catalog SKU and quantity before an assistant action changes the cart.
 - Open the public guide without a challenge. Use per-IP edge rate limiting and
@@ -89,10 +92,51 @@ cited the Bank Bass kit and refused counting. All 57 tests passed.
 
 On 2026-11-28, all 23 files in `tackle-shop-expanded` matched the published
 website export byte for byte. The original downloads were archived with
-verified SHA-256 checksums before removal. The upload-only instance is
-empty and available for off-site Markdown. After cleanup, the same Worker
-version continued to serve the 23 indexed website pages. A fresh public
-chat again cited the shipping page for both standard shipping and Alaska.
+verified SHA-256 checksums before removal. The upload-only instance was
+empty after cleanup. The same Worker version continued to serve the 23
+indexed website pages. A fresh public chat again cited the shipping page
+for both standard shipping and Alaska.
+
+### Off-site Markdown
+
+The [bank](buying-playbooks/bank-fishing.md), [pier](buying-playbooks/pier-fishing.md),
+and [surf](buying-playbooks/surf-fishing.md) playbooks describe which sample
+SKUs fit the shopper’s conditions. The Worker asks for missing details
+before retrieving an approved playbook and the matching product page.
+
+On 2026-11-28, Cloudflare indexed all three playbooks. Worker version
+`da6873e6-29ed-4e32-b5c9-f31515ef597e` served all production traffic with
+both bindings. The public bot asked about target species and cover for bank
+fishing, target and existing gear for pier fishing, and casting conditions
+and budget for surf fishing. The daily paid-turn limit prevented a live
+DeepSeek recommendation check. A temporary Worker preview using the mock
+provider and both real indexes cited the corresponding playbook and product
+page for the Bank Bass Spinning Kit, Pier Saltwater Spinning Combo, and South
+Jetty Surf Kit. All three product pages returned HTTP 200 with the expected
+catalog SKUs and sample prices. The 64 local tests and follow-up review passed.
+
+Later that day, Worker version `0a22d86e-cdad-4080-b280-772f64dc4148` reset
+the paid-turn counters and raised their daily limits to 2,000 across the
+shop and 200 per IP. The retest initially encountered the chat-opening
+limit. Worker version `79002918-ef73-4281-8255-8e0a62df579b` then reset the
+opening counters at 500 across the shop and 12 per IP per day. In the
+public DeepSeek Flash retest, all three consultations asked the expected
+questions and cited their playbook and product page in the recommendation.
+The deployed Worker serves all production traffic with both search bindings.
+
+The temporary Worker preview used the two Cloudflare indexes and the mock
+answer provider. A single answer quoted the website’s $6.95 sample shipping
+rate and the uploaded Cove Rinse Card. The Markdown citation uses its
+approved document title and the shipping citation links to `/shipping/`.
+
+On 2026-11-28, Worker version `80138e26-2cf7-4e1c-b37f-ce1f55d299c8` served
+all production traffic with both bindings. The native index had all 23
+catalog and policy pages and the upload-only index had one completed item,
+`cove-rinse-card.md`. In one public API turn, DeepSeek Flash cited both the
+shipping page and the note. A shipping-only chat kept the Alaska follow-up
+grounded in the shipping policy, and the counting request was refused. Once
+the daily budget prevented a second live request, replaying the captured
+response in the deployed frontend confirmed the link and the Markdown title.
 
 ### Challenge-free public chat
 

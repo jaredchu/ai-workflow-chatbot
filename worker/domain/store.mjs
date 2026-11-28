@@ -78,6 +78,24 @@ export function shopPageForQuestion(text, previousKey) {
   }
 }
 
+// Approve only Markdown intended for the public chat. The upload itself has no public URL.
+const customStoreDocuments = [
+  {
+    key: 'cove-rinse-card.md',
+    title: 'Cove Rinse Card (sample care note)',
+    topic: /\bcove rinse card\b|\b(?:rins(?:e|ing)|clean(?:ing)?|dry(?:ing)?)\b[^.!?]*\bbank bass (?:spinning )?kit\b|\bbank bass (?:spinning )?kit\b[^.!?]*\b(?:rins(?:e|ing)|clean(?:ing)?|dry(?:ing)?)\b/i,
+    followUp: /\b(?:grip|sleeve|cloth|dry(?:ing)?|rins(?:e|ing)|fresh water)\b/i,
+  },
+];
+
+export function customDocumentsForQuestion(text, previousKey) {
+  const matches = customStoreDocuments.filter(document => document.topic.test(text));
+  if (!matches.length && /^(?:(?:what|how) about|and)\b/i.test(text)) {
+    return customStoreDocuments.filter(document => document.key === previousKey && document.followUp?.test(text));
+  }
+  return matches;
+}
+
 export function storefrontCatalog(origin) {
   const base = origin ? new URL(origin).origin : null;
   const aliasesFor = path => base ? [base + path, base + path.slice(0, -1)] : [];

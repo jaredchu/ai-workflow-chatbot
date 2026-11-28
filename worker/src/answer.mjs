@@ -34,6 +34,7 @@ export function buildAnswerMessages({ domain, history, text, evidence, quotes, h
     'Give a useful recommendation when the evidence fits. Keep prices, quantities, conditions, and uncertainty from the selected quotes. Never imply real orders, payments, or availability. A short follow-up on the same topic is welcome when it helps.',
     'Use the site’s cart controls for any cart change. Never offer to add, remove, or change items in the cart and never claim you have done so.',
     'Use plain text without links or Markdown. Select one or two exact quote IDs that support the answer.',
+    'If the shopper asks two questions and both are supported, answer both and select a quote for each.',
     'Return only JSON: {"answer":"your reply","quotes":["Q1","Q2"]}. If the references cannot answer the question, return {"answer":"","quotes":[]}.',
   ].join('\n') : systemPrompt(domain);
   return [
@@ -148,7 +149,9 @@ function verifyQuotes(answer, rawCitations, evidence, catalog, domain, maxAnswer
     for (const line of matches) supported.add(line);
     const entry = entries.get(excerpt.key);
     if (!entry) return fallback(domain, 'unverified');
-    if (!sources.some(source => source.key === entry.key)) sources.push({ key: entry.key, title: entry.title, url: entry.path });
+    if (!sources.some(source => source.key === entry.key)) {
+      sources.push({ key: entry.key, title: entry.title, ...(entry.path ? { url: entry.path } : {}) });
+    }
   }
   if (lines.some(line => !supported.has(line))) return fallback(domain, 'unverified');
   return { status: STATUS.ANSWERED, reply: answer, sources };
@@ -160,6 +163,18 @@ export function candidateQuotes(evidence) {
     .filter(Boolean)
     .map(text => ({ label: excerpt.label, title: excerpt.title, text })))
     .map((quote, index) => ({ id: `Q${index + 1}`, ...quote }));
+}
+
+// Pair the selected product’s website price with its buying advice. The
+// filename and SKU must both match; another product's advice cannot be cited.
+export function buyingQuotePair(evidence, product, playbookKey) {
+  const website = evidence.find(entry => entry.key === `shop-${product.slug}.md`);
+  const playbook = evidence.find(entry => entry.key === playbookKey);
+  if (!website || !playbook) return;
+  const [websiteQuotes, playbookQuotes] = [website, playbook].map(entry => candidateQuotes([entry]));
+  const price = websiteQuotes.find(quote => /^\$\d[\d,]*\.\d{2}$/.test(quote.text));
+  const advice = playbookQuotes.find(quote => quote.text.includes(`(${product.sku})`));
+  if (price && advice) return [{ ...advice, id: 'Q1' }, { ...price, id: 'Q2' }];
 }
 
 function numbers(text) {

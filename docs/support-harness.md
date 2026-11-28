@@ -110,16 +110,24 @@ quantity against stock. The shopper chooses whether to add the product. The
 browser validates the SKU and quantity again before updating the local cart.
 
 The live Worker checks browser request origin and uses Cloudflare’s
-approximate per-location rate limiter. One Durable Object atomically checks
-the shared and per-IP UTC-day budgets for public chat openings and paid
-turns. The public demo allows 200 paid turns and 500 openings globally each
-day, with 20 paid turns and 12 openings per IP. A storefront reply may use
+approximate per-location rate limiter. A Durable Object atomically checks
+each request against the shared and per-IP UTC-day budgets. The public demo
+allows 2,000 paid turns and 500 openings across the shop each day, with 200
+paid turns and 12 openings per IP. A storefront reply may use
 two model calls within one paid turn. IPv6 addresses in the same /64 share
 the rate and daily counters. An upstream retry reserves another turn. A
 daily-budget denial is terminal for that turn ID, so a new message after
 UTC rollover uses a new ID. Local refusals and direct cart
 confirmations use neither AI Search nor the model. Access-code and
 Turnstile modes are available for other deployments.
+
+To reset counters during a UTC day, deploy with a new value for
+`CHAT_PAID_BUDGET_EPOCH` for paid turns or `CHAT_OPENING_BUDGET_EPOCH` for
+new chats. Each value routes its matching budget to a fresh Durable Object.
+Change only the epoch for the budget you want to reset. Conversation data
+has separate storage. Keep both values on ordinary deployments so they
+reuse the active counters. Rolling back to an older
+version can resume its counters and restore a same-day budget denial.
 
 ## Store conversations in Durable Objects
 

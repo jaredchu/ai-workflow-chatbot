@@ -113,9 +113,40 @@ Details and acceptance checks are in the
    only after confirmation.
 
 For custom Markdown that lives outside the site, upload the files to a
-separate upload-only instance. Lantern Cove reserves `tackle-shop-expanded`
-for this purpose. When using that corpus in an application, wire it
-explicitly and approve its source IDs and citation paths.
+separate upload-only instance and bind it as `CUSTOM_SEARCH`. Lantern Cove
+uses `tackle-shop-expanded`. For a website-only deployment, remove the
+example `CUSTOM_SEARCH` binding from `wrangler.jsonc`. Add each approved
+filename, display title, and matching topic in [`worker/domain/store.mjs`](worker/domain/store.mjs).
+Use a filename distinct from the website catalog keys. Approval applies to
+the filename, so replacing the upload can change what public chat quotes.
+Use material intended for public chat. The Worker searches both indexes for
+matching topics and cites an off-site document by title. Website citations
+still link to the original page. If custom search is unavailable, the
+Worker can still answer from the website evidence.
+
+To try it, upload the following as `cove-rinse-card.md` using the instance's
+**Items** tab and wait for indexing to complete.
+
+```md
+# Cove Rinse Card
+
+## Sample care note
+
+The Cove Rinse Card says to wipe the rod grip with a soft cloth dampened with fresh water, then let it air-dry before putting it in its sleeve.
+```
+
+Ask “How much does standard shipping cost, and what does the Cove Rinse Card
+say?” The answer can cite both the shipping page and the uploaded note.
+
+The [bank](docs/buying-playbooks/bank-fishing.md),
+[pier](docs/buying-playbooks/pier-fishing.md), and
+[surf](docs/buying-playbooks/surf-fishing.md) playbooks are also ready to
+upload using their original filenames. The buying profiles in
+[`worker/domain/buying.mjs`](worker/domain/buying.mjs) approve those filenames
+and match the shopper’s conditions to a playbook and a catalog product. The guide
+asks for missing details and links the recommended product using the
+website index. Try “I’m new to bank fishing. What gear should I get?” and
+then “Pond bass around grass, budget $80.”
 
 For a deployment without native website crawling, such as the original
 `workers.dev` demo, an upload-only instance can also serve as a storefront
@@ -170,8 +201,8 @@ attempts per message. Requests are limited to 8 KB and messages to 1,000
 characters. The Worker limits new chats and messages per IP in each Cloudflare
 location. The demo allows 30 per minute and the live environment allows 10.
 The live Worker reserves a turn from a shared UTC-day budget before search or
-generation, up to 200 per day by default. Public mode also limits paid turns
-to 20 per IP per day, and chat openings to 12 per IP and 500 overall per day.
+generation. Lantern Cove allows 2,000 paid turns across the shop and 200 per
+IP per day. The chat-opening limits are 500 overall and 12 per IP per day.
 Both rate limiting and daily budgets group IPv6 addresses by /64. Daily
 reservations are strict across locations. Each upstream attempt reserves one
 turn, which can use up to two model calls. Live generation sends relevant chat

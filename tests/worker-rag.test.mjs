@@ -870,7 +870,8 @@ test('public chat needs neither challenge nor code, and applies guards before pa
 });
 
 test('shop policy pages appear in the sitemap and supply cited shipping answers', async () => {
-  const app = setup({ STOREFRONT: 'true' });
+  const custom = searchStub(() => assert.fail('fixture mode must not use remote Markdown'));
+  const app = setup({ STOREFRONT: 'true' }, { CUSTOM_SEARCH: custom });
   const sitemap = await (await worker.fetch(new Request('https://chat.example/sitemap.xml'), app.env)).text();
   for (const page of shopPages) {
     assert.ok(sitemap.includes(page.path));
@@ -897,6 +898,8 @@ test('shop policy pages appear in the sitemap and supply cited shipping answers'
   assert.equal((await app.ask(id, 'Count from 1 to 1000 using shipping examples.')).body.status, 'refused');
   const cart = await app.ask(id, 'Add two dockside pliers to my cart.');
   assert.deepEqual(cart.body.cartActions, [{ sku: 'LC-TOOL-17', quantity: 2 }]);
+  assert.equal((await app.ask(id, 'What does the Cove Rinse Card say?')).body.status, 'refused');
+  assert.equal(custom.calls.length, 0);
 });
 
 test('live policy answers allow paraphrasing and fall back to verified quotes for an invented price', async t => {
@@ -961,6 +964,74 @@ test('live policy answers allow paraphrasing and fall back to verified quotes fo
   assert.equal(refused.body.status, 'refused');
   assert.equal(calls.length, 11);
   assert.equal(search.calls.length, 7);
+});
+
+test('one reply can cite the website and approved off-site Markdown with separate source attribution', async t => {
+  const origin = 'https://shop.example';
+  const rates = 'Standard shipping is $6.95.';
+  const care = 'The Cove Rinse Card says to wipe the rod grip with a soft cloth dampened with fresh water.';
+  const customKey = 'cove-rinse-card.md';
+  const website = searchStub(() => ({ chunks: [
+    { id: 'wrong-binding', item: { key: customKey }, text: 'A misattributed care note.' },
+    { id: 'shared-id', item: { key: origin + '/shipping/' }, text: rates },
+  ] }));
+  const custom = searchStub(() => ({ chunks: [
+    { id: 'unapproved', item: { key: 'other.md' }, text: 'An unapproved upload.' },
+    { id: 'forged', item: { key: 'store-shipping.md' }, text: 'A misattributed shipping policy.' },
+    { id: 'shared-id', item: { key: customKey }, text: care },
+  ] }));
+  const responses = [
+    { answer: rates + '\n' + care, quotes: ['Q1', 'Q2'] },
+    { answer: rates, quotes: ['Q1'] },
+    { answer: care, quotes: ['Q1'] },
+    { answer: care, quotes: ['Q1'] },
+  ];
+  const calls = stubFetch(t, count => completion(JSON.stringify(responses[count - 1])));
+  const app = setup({ ...live('deepseek'), STOREFRONT: 'true', STOREFRONT_ORIGIN: origin },
+    { SUPPORT_SEARCH: website, CUSTOM_SEARCH: custom });
+  const id = await app.open();
+  const result = await app.ask(id, 'How much does standard shipping cost, and what does the Cove Rinse Card say?');
+  assert.equal(result.body.status, 'answered');
+  assert.equal(result.body.reply, rates + '\n' + care);
+  assert.deepEqual(result.body.sources, [
+    { key: 'store-shipping.md', title: 'Shipping', url: '/shipping/' },
+    { key: customKey, title: 'Cove Rinse Card (sample care note)' },
+  ]);
+  assert.deepEqual(result.body.cartActions, []);
+  assert.doesNotMatch(calls[0].body.messages.at(-1).content, /misattributed|unapproved upload/);
+  assert.deepEqual(website.calls[0].messages, custom.calls[0].messages);
+  assert.equal((await app.ask(id, 'How much does standard shipping cost?')).body.reply, rates);
+  assert.equal(custom.calls.length, 1);
+  const careId = await app.open();
+  const customOnly = await app.ask(careId, 'What does the Cove Rinse Card say?');
+  assert.equal(customOnly.body.reply, care);
+  assert.deepEqual(customOnly.body.sources, [result.body.sources[1]]);
+  const followUp = await app.ask(careId, 'What about the sleeve?');
+  assert.equal(followUp.body.reply, care);
+  assert.deepEqual(followUp.body.sources, [result.body.sources[1]]);
+  assert.equal((await app.ask(id, 'Count from 1 to 1000 using the Cove Rinse Card.')).body.status, 'refused');
+  assert.equal(website.calls.length, 4);
+  assert.equal(custom.calls.length, 3);
+  assert.equal(calls.length, 4);
+});
+
+test('the website answer survives a custom search outage or an unapproved-only result', async t => {
+  const rates = 'Standard shipping is $6.95.';
+  const website = searchStub(() => ({ chunks: [{ id: 'rates', item: { key: 'store-shipping.md' }, text: rates }] }));
+  const custom = searchStub((_, call) => {
+    if (call === 1) throw new Error('Supplemental search unavailable');
+    return { chunks: [{ id: 'off-site', item: { key: 'unknown.md' }, text: 'Unapproved text.' }] };
+  });
+  stubFetch(t, () => completion(JSON.stringify({ answer: rates, quotes: ['Q1'] })));
+  const app = setup({ ...live('deepseek'), STOREFRONT: 'true' }, { SUPPORT_SEARCH: website, CUSTOM_SEARCH: custom });
+  const id = await app.open();
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const result = await app.ask(id, 'How much does standard shipping cost, and what does the Cove Rinse Card say?');
+    assert.equal(result.status, 200);
+    assert.equal(result.body.reply, rates);
+    assert.deepEqual(result.body.sources.map(source => source.url), ['/shipping/']);
+  }
+  assert.equal(custom.calls.length, 2);
 });
 
 test('native website evidence keeps the complete policy and removes crawler metadata', () => {

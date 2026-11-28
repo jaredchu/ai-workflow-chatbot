@@ -123,6 +123,62 @@ test('only the fully local mode can use chat without a budget binding', async ()
   }), error => errorStatus(503)(error) && !error.message.includes('private binding details'));
 });
 
+test('paid and opening budget resets start fresh counters independently and keep their caps', async t => {
+  const { env, db } = budgetFixture(t, '1');
+  const fresh = budgetFixture(t, '2000');
+  const freshOpenings = budgetFixture(t);
+  Object.assign(env, { CHAT_ACCESS_MODE: 'public', CHAT_DAILY_VISITOR_CONVERSATION_LIMIT: '1' });
+  Object.assign(fresh.env, { CHAT_ACCESS_MODE: 'public', CHAT_DAILY_VISITOR_LIMIT: '200' });
+  Object.assign(freshOpenings.env, { CHAT_ACCESS_MODE: 'public', CHAT_DAILY_CONVERSATION_LIMIT: '500', CHAT_DAILY_VISITOR_CONVERSATION_LIMIT: '12' });
+  const visitor = 'a'.repeat(64);
+  await reserveUpstreamBudget(env, visitor);
+  await reservePublicConversation(env, visitor);
+  await assert.rejects(reserveUpstreamBudget(env, visitor), errorStatus(429));
+
+  const legacyBudget = env.UPSTREAM_BUDGET.get('singleton');
+  const freshBudget = fresh.env.UPSTREAM_BUDGET.get('singleton');
+  const openingBudget = freshOpenings.env.UPSTREAM_BUDGET.get('singleton');
+  env.CHAT_PAID_BUDGET_EPOCH = 'test-reset';
+  env.UPSTREAM_BUDGET = {
+    idFromName: name => name,
+    get(name) {
+      if (name === 'global') return legacyBudget;
+      if (name === 'opening:test-reset') return openingBudget;
+      assert.equal(name, 'paid:test-reset');
+      return freshBudget;
+    },
+  };
+  await reserveUpstreamBudget(env, visitor);
+  await assert.rejects(reservePublicConversation(env, visitor), errorStatus(429));
+  assert.deepEqual(db.prepare('SELECT used FROM daily_budget ORDER BY id').all().map(row => row.used), [1, 1]);
+  assert.equal(fresh.db.prepare('SELECT used FROM daily_budget WHERE id = 1').get().used, 1);
+
+  fresh.db.exec('UPDATE visitor_budget SET used = 199');
+  await reserveUpstreamBudget(env, visitor);
+  await assert.rejects(reserveUpstreamBudget(env, visitor), errorStatus(429));
+  assert.equal(fresh.db.prepare('SELECT used FROM visitor_budget').get().used, 200);
+
+  fresh.db.exec('UPDATE daily_budget SET used = 1999');
+  await reserveUpstreamBudget(env, 'b'.repeat(64));
+  await assert.rejects(reserveUpstreamBudget(env, 'c'.repeat(64)), errorStatus(429));
+  assert.equal(fresh.db.prepare('SELECT used FROM daily_budget WHERE id = 1').get().used, 2000);
+
+  env.CHAT_OPENING_BUDGET_EPOCH = 'test-reset';
+  await reservePublicConversation(env, visitor);
+  await assert.rejects(reserveUpstreamBudget(env, 'c'.repeat(64)), errorStatus(429));
+  assert.equal(freshOpenings.db.prepare('SELECT used FROM daily_budget WHERE id = 2').get().used, 1);
+  assert.deepEqual(db.prepare('SELECT used FROM daily_budget ORDER BY id').all().map(row => row.used), [1, 1]);
+
+  freshOpenings.db.exec('UPDATE visitor_budget SET used = 11');
+  await reservePublicConversation(env, visitor);
+  await assert.rejects(reservePublicConversation(env, visitor), errorStatus(429));
+  assert.equal(freshOpenings.db.prepare('SELECT used FROM visitor_budget').get().used, 12);
+  freshOpenings.db.exec('UPDATE daily_budget SET used = 499');
+  await reservePublicConversation(env, 'b'.repeat(64));
+  await assert.rejects(reservePublicConversation(env, 'c'.repeat(64)), errorStatus(429));
+  assert.equal(freshOpenings.db.prepare('SELECT used FROM daily_budget WHERE id = 2').get().used, 500);
+});
+
 test('mutation origin checks both browser headers and accepts clients without them', () => {
   validateSiteOrigin(storefront());
   validateSiteOrigin(storefront({ origin: 'https://store.example', 'sec-fetch-site': 'same-origin' }));

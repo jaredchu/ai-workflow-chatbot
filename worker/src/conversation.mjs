@@ -1,14 +1,15 @@
 import { ChatError } from '../../src/errors.mjs';
 import { selectProvider } from '../../src/providers.mjs';
 import { catalog } from '../domain/catalog.mjs';
+import { buyingAdvice } from '../domain/buying.mjs';
 import {
-  acceptedStoreOffer, cartActionsForSources, catalogDetailProduct, previousStoreTurn,
+  acceptedStoreOffer, cartActionsForSources, catalogDetailProduct, customDocumentsForQuestion, previousStoreTurn,
   resolveCartRequest, shopPageForQuestion, storeDomain, storefrontCatalog, storefrontSmallTalk, storefrontSubject,
 } from '../domain/store.mjs';
 import { reserveUpstreamBudget } from './abuse.mjs';
 import { domain } from '../domain/scope.mjs';
 import {
-  STATUS, buildAnswerMessages, buildCasualMessages, buildDraftCheck, candidateQuotes, draftIsSupported,
+  STATUS, buildAnswerMessages, buildCasualMessages, buildDraftCheck, buyingQuotePair, candidateQuotes, draftIsSupported,
   fallback, mockAnswer, verifyAnswer, verifyCasualReply, verifyStoreReply,
 } from './answer.mjs';
 import { appError, assertReady, errorResponse, json, limits, readSettings } from './config.mjs';
@@ -118,8 +119,21 @@ export class Conversation {
     const product = store ? catalogDetailProduct(subject) : null;
     const grounded = store ? state.turns.findLast(turn => turn.result?.status === STATUS.ANSWERED)?.result : undefined;
     const followUp = !product && ['unrelated', 'follow_up'].includes(decision.reason) && grounded?.sources.length === 1;
-    const shopPage = store ? shopPageForQuestion(subject, followUp ? grounded.sources[0].key : undefined) : undefined;
-    const knownSubject = product || shopPage;
+    const previousKey = followUp ? grounded.sources[0].key : undefined;
+    const shopPage = store ? shopPageForQuestion(subject, previousKey) : undefined;
+    const hasCustomSearch = store && this.env.KNOWLEDGE_SOURCE === 'ai-search' && typeof this.env.CUSTOM_SEARCH?.search === 'function';
+    const canConsult = decision.status !== SCOPE.OFF_TOPIC || decision.reason === 'unrelated';
+    const pendingBuying = state.turns.findLast(turn => turn.result?.status !== 'casual')?.buying;
+    const buying = hasCustomSearch && canConsult && !shopPage && !product ? buyingAdvice(subject, pendingBuying) : undefined;
+    if (buying?.reply) {
+      const status = buying.pending ? STATUS.CLARIFY : STATUS.FALLBACK;
+      return this.commit(state, turnId, text, { status, reply: buying.reply, sources: [] }, false, buying.pending);
+    }
+    const custom = hasCustomSearch
+      ? (buying ? [buying.document] : customDocumentsForQuestion(subject, shopPage ? undefined : previousKey)).filter(document =>
+        !this.catalog.some(entry => entry.key === document.key || entry.aliases?.includes(document.key)))
+      : [];
+    const knownSubject = product || shopPage || buying || custom.length > 0;
     const smallTalk = store && !knownSubject && ['unrelated', 'greeting'].includes(decision.reason);
     if (decision.status === SCOPE.OFF_TOPIC && !(decision.reason === 'unrelated' && (knownSubject || smallTalk))) {
       return this.commit(state, turnId, text, { status: STATUS.REFUSED, reply: this.domain.messages.refuse, sources: [] }, false);
@@ -149,23 +163,32 @@ export class Conversation {
           (reply, evidence) => this.checkDraft(text, reply, evidence, attempts));
         return await this.commit(pendingState, turnId, text, result, false);
       }
-      const query = shopPage ? shopPage.title + ': ' + subject : subject;
+      const target = buying?.product ?? product;
+      const shopperQuestion = buying?.context ?? text;
+      const query = buying ? `${target.name}: ${shopperQuestion}` : shopPage ? `${shopPage.title}: ${subject}` : subject;
       const messages = searchMessages(state.history, query, { historyMessages: limits.searchHistoryMessages });
       const sources = shopPage
         ? this.catalog.filter(entry => entry.policy === shopPage.slug)
-        : this.catalog.filter(entry => !entry.policy && (!product || entry.sku === product.sku));
-      const evidence = await retrieve(this.searchSource(settings), messages, sources, limits);
+        : this.catalog.filter(entry => !entry.policy && (!target || entry.sku === target.sku));
+      const supplemental = custom.length ? { source: this.env.CUSTOM_SEARCH, catalog: custom } : undefined;
+      let evidence = await retrieve(this.searchSource(settings), messages, sources, limits, supplemental);
       this.assertActive(pendingState);
+      const pair = buying && buyingQuotePair(evidence, buying.product, buying.document.key);
+      if (buying && !pair) evidence = evidence.filter(entry => entry.key !== buying.document.key);
       if (!evidence.length) return await this.commit(pendingState, turnId, text, fallback(this.domain, 'no_evidence'), true);
-      const quotes = store && settings.provider !== 'mock' ? candidateQuotes(evidence) : null;
+      const quotes = pair ?? (store && settings.provider !== 'mock' ? candidateQuotes(evidence) : null);
       if (quotes && !quotes.length) return await this.commit(pendingState, turnId, text, fallback(this.domain, 'no_evidence'), true);
-      const raw = await this.generate(settings, { messages, evidence, quotes, history: state.history, text, attempts });
-      const result = quotes
-        ? await verifyStoreReply(raw, quotes, evidence, this.catalog, this.domain, {
-          ...limits,
-          checkDraft: (reply, excerpts) => this.checkDraft(text, reply, excerpts, attempts),
-        })
-        : verifyAnswer(raw, evidence, this.catalog, this.domain, limits);
+      const citationCatalog = this.catalog.concat(custom);
+      const verifiedPair = pair && JSON.stringify({ quotes: pair.map(quote => quote.id) });
+      const raw = verifiedPair && settings.provider === 'mock' ? verifiedPair
+        : await this.generate(settings, { messages, evidence, quotes, history: state.history, text: shopperQuestion, attempts });
+      const verify = answer => verifyStoreReply(answer, quotes, evidence, citationCatalog, this.domain, {
+        ...limits,
+        checkDraft: (reply, excerpts) => this.checkDraft(shopperQuestion, reply, excerpts, attempts),
+      });
+      let result = quotes ? await verify(raw)
+        : verifyAnswer(raw, evidence, citationCatalog, this.domain, limits);
+      if (verifiedPair && result.sources.length !== pair.length) result = await verify(verifiedPair);
       if (store && result.status === STATUS.ANSWERED) result.cartActions = cartActionsForSources(result.sources, this.catalog);
       return await this.commit(pendingState, turnId, text, result, true);
     } catch (error) {
@@ -224,7 +247,7 @@ export class Conversation {
   }
 
   // The only write after a successful turn: history, turn cache, and pending change together.
-  async commit(base, turnId, text, result, inScope) {
+  async commit(base, turnId, text, result, inScope, buying) {
     this.assertActive(base);
     const stored = { status: result.status, reply: result.reply, sources: result.sources };
     if (result.cartActions) stored.cartActions = result.cartActions;
@@ -232,7 +255,7 @@ export class Conversation {
     const next = {
       ...base,
       pending: null,
-      turns: [...base.turns, { turnId, text, result: stored }],
+      turns: [...base.turns, { turnId, text, result: stored, ...(buying ? { buying } : {}) }],
       history: inScope
         ? [...base.history, { role: 'user', content: text }, { role: 'assistant', content: result.reply }].slice(-limits.maxHistoryMessages)
         : base.history,

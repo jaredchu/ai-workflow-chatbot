@@ -52,20 +52,25 @@ function append(role, content, { status, sources = [], cartActions = [] } = {}) 
     note.textContent = statusNotes[status];
     item.append(note);
   }
-  // Only server-mapped, same-origin catalog paths become links.
-  const links = sources.filter(source => typeof source?.url === 'string' && /^\/(?!\/)/.test(source.url) && typeof source.title === 'string');
-  if (links.length) {
+  // Off-site Markdown cites its approved title. Only app-owned paths become links.
+  const citations = sources.filter(source => typeof source?.title === 'string'
+    && (source.url === undefined || (typeof source.url === 'string' && /^\/(?!\/)/.test(source.url))));
+  if (citations.length) {
     const list = document.createElement('ul');
     list.className = 'sources';
     list.setAttribute('aria-label', 'Sources');
-    for (const source of links) {
+    for (const source of citations) {
       const entry = document.createElement('li');
-      const link = document.createElement('a');
-      link.href = source.url;
-      link.target = '_blank';
-      link.rel = 'noopener';
-      link.textContent = source.title;
-      entry.append(link);
+      if (source.url) {
+        const link = document.createElement('a');
+        link.href = source.url;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = source.title;
+        entry.append(link);
+      } else {
+        entry.textContent = source.title;
+      }
       list.append(entry);
     }
     item.append(list);

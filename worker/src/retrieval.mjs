@@ -8,17 +8,29 @@ export function searchMessages(history, text, { historyMessages = 4, maxChars = 
     .map(({ role, content }) => ({ role, content: content.slice(0, maxChars) }));
 }
 
-export async function retrieve(source, messages, catalog, limits) {
-  let result;
+export async function retrieve(source, messages, catalog, limits, supplemental) {
+  const { maxResults = 4, maxEvidenceChars = 4000 } = limits;
+  const search = async binding => binding.search({
+    messages,
+    ai_search_options: { retrieval: { max_num_results: maxResults } },
+  });
+  let primary, custom;
   try {
-    result = await source.search({
-      messages,
-      ai_search_options: { retrieval: { max_num_results: limits.maxResults } },
-    });
+    const extraSearch = supplemental && search(supplemental.source).catch(() => undefined);
+    [primary, custom] = await Promise.all([search(source), extraSearch]);
   } catch {
     throw new ChatError(503, 'Search is temporarily unavailable. Retry this message.', { retryable: true });
   }
-  return normalizeChunks(result, catalog, limits);
+  // Filter each binding's results against its own manifest. Reserve one slot
+  // for an approved custom excerpt while keeping the total evidence bounded.
+  const extra = supplemental ? normalizeChunks(custom, supplemental.catalog, { ...limits, maxResults: 1 }) : [];
+  if (!extra.length) return normalizeChunks(primary, catalog, limits);
+  const website = normalizeChunks(primary, catalog, {
+    ...limits,
+    maxResults: maxResults - extra.length,
+    maxEvidenceChars: maxEvidenceChars - extra[0].text.length,
+  });
+  return [...website, { ...extra[0], label: `S${website.length + 1}` }];
 }
 
 // AI Search can add metadata before the extracted article and JSON-LD after it.
