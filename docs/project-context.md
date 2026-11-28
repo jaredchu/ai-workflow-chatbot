@@ -63,10 +63,21 @@ storefront hostname.
 
 ## Hosted verification
 
+### Cited policy replies
+
+[Source `8ca3d28`](https://github.com/jaredchu/ai-workflow-chatbot/commit/8ca3d2809c4af5052206327c97da0f926beb8ba6)
+deployed as Worker version `51d464bb-9525-4cb1-97c8-cdf17c2b4670` with 100%
+of traffic. A protected preview with DeepSeek and the live AI Search index
+answered “what about shipping?” in a fresh chat and after a product question.
+Both replies cited the [shipping policy](https://lanterncove.jaredchu.com/shipping/)
+for the $6.95 rate and $75 free-shipping threshold. The preview verified a
+cited Alaska follow-up, counting refusal, and cart confirmation. The deployed
+API reported ready and required Turnstile to open a public chat.
+
 ### Branded storefront
 
-The [Lantern Cove storefront](https://lanterncove.jaredchu.com/) runs on Worker
-version `63a77e22-1fe6-41c4-8f5a-b65881329e80` from
+The [Lantern Cove storefront](https://lanterncove.jaredchu.com/) first moved to
+its own domain on Worker version `63a77e22-1fe6-41c4-8f5a-b65881329e80` from
 [source `54a6063`](https://github.com/jaredchu/ai-workflow-chatbot/commit/54a60634be777939218da6e22733bb5894018d3f).
 The old Worker address returns a permanent redirect that preserves the path and
 query. All 24 sitemap URLs return HTTP 200 and declare their own canonical URLs.
