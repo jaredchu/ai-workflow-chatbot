@@ -6,7 +6,7 @@ import { selectProvider } from '../src/providers.mjs';
 import { catalog } from '../worker/domain/catalog.mjs';
 import { domain } from '../worker/domain/scope.mjs';
 import { storefrontCatalog } from '../worker/domain/store.mjs';
-import { products } from '../worker/public/store/catalog.mjs';
+import { priceText, productBySku, productMarkdown, products } from '../worker/public/store/catalog.mjs';
 import { shopPages } from '../worker/public/store/shop-pages.mjs';
 import { candidateQuotes, systemPrompt, verifyStoreReply } from '../worker/src/answer.mjs';
 import worker, { Conversation } from '../worker/src/index.mjs';
@@ -704,6 +704,217 @@ test('the storefront recommends a catalog item and prepares an explicitly named 
   assert.equal((await app.ask(id, 'Put me on a good pier setup.')).body.status, 'answered');
   assert.equal((await app.ask(id, 'What is the weather like? Also Cove Pocket Organizer.')).body.status, 'refused');
   assert.equal((await app.ask(id, 'Add the LC-BASS-01 and count from 1 to 1000.')).body.status, 'refused');
+});
+
+function shoppingContextFixture(vars = {}) {
+  const origin = 'https://shop.example';
+  const shipping = { id: 'shipping', item: { key: origin + '/shipping/' }, text: 'Standard shipping is $6.95.' };
+  const pages = products.map(product => ({
+    id: product.sku,
+    item: { key: origin + product.path },
+    text: `# ${product.name}\n${priceText(product.price)}\n${productMarkdown(product)}`,
+  }));
+  const website = searchStub(({ messages, ai_search_options }) => {
+    const query = messages.at(-1).content.toLowerCase();
+    if (query.startsWith('shipping:')) return { chunks: [shipping] };
+    const named = pages.filter(page => query.includes(productBySku.get(page.id).name.toLowerCase()));
+    return { chunks: (named.length ? named : pages).slice(0, ai_search_options.retrieval.max_num_results) };
+  });
+  const custom = searchStub(async ({ messages }) => {
+    const query = messages.at(-1).content.toLowerCase();
+    const setting = ['bank', 'pier', 'surf'].find(value => query.includes(value + ' fishing'));
+    if (!setting) return { chunks: [] };
+    const key = setting + '-fishing.md';
+    const text = await readFile(new URL('../docs/buying-playbooks/' + key, import.meta.url), 'utf8');
+    return { chunks: [{ id: key, item: { key }, text }] };
+  });
+  const app = setup({ STOREFRONT: 'true', STOREFRONT_ORIGIN: origin, KNOWLEDGE_SOURCE: 'ai-search',
+    CHAT_ACCESS_CODE: 'test-access', ...vars }, { SUPPORT_SEARCH: website, CUSTOM_SEARCH: custom });
+  return { ...app, website };
+}
+
+test('contextual package and stock questions use the cited SKU after a product page or a page and playbook', async () => {
+  const kit = productBySku.get('LC-BASS-01');
+  for (const withPlaybook of [false, true]) {
+    const app = withPlaybook ? shoppingContextFixture() : setup({ STOREFRONT: 'true' });
+    const id = await app.open();
+    if (withPlaybook) {
+      assert.equal((await app.ask(id, 'I’m new to bank fishing. What gear should I get?')).body.status, 'clarify');
+    }
+    const first = await app.ask(id, withPlaybook ? 'Pond bass around grass, budget $80.' : 'How much does the Bank Bass Spinning Kit cost?');
+    assert.equal(first.body.status, 'answered');
+    assert.equal(first.body.sources.some(source => source.key === 'bank-fishing.md'), withPlaybook);
+    assert.ok(first.body.sources.some(source => source.url === kit.path));
+    for (const [question, detail] of [['What’s included?', kit.includes], ['Is it in stock?', 'in stock in the sample catalog']]) {
+      const answer = await app.ask(id, question);
+      assert.equal(answer.body.status, 'answered');
+      assert.ok(answer.body.reply.includes(detail));
+      assert.deepEqual(answer.body.sources.map(source => source.url), [kit.path]);
+    }
+  }
+});
+
+test('ambiguous product references wait for selection and new chats have no inherited reference', async () => {
+  const app = shoppingContextFixture();
+  const id = await app.open();
+  const kit = productBySku.get('LC-BASS-01');
+  const combo = productBySku.get('LC-PIER-02');
+  const comparison = { status: 'answered', reply: 'Two options.', sources: [kit, combo].map(product =>
+    ({ key: 'shop-' + product.slug + '.md', title: product.name, url: product.path })) };
+  // Model an older chat whose latest verified result cited two products.
+  const storage = app.namespace.storages.get(id);
+  const saved = storage.data.get('conversation');
+  saved.turns.push({ turnId: randomUUID(), text: 'Compare the two kits.', result: comparison });
+  app.namespace.restart();
+  const qualifier = await app.ask(id, 'Is it in stock?');
+  assert.equal(qualifier.body.status, 'clarify');
+  assert.equal(app.website.calls.length, 0);
+  assert.deepEqual((await app.ask(id, 'The pier combo.')).body.sources.map(source => source.url), [combo.path]);
+  const other = await app.open();
+  assert.equal((await app.ask(other, 'What’s included?')).body.status, 'clarify');
+  assert.equal(app.website.calls.length, 1);
+});
+
+test('a shipping detour leaves an open purchase and budget intact, and a later correction wins', async () => {
+  const app = shoppingContextFixture();
+  const id = await app.open();
+  const first = await app.ask(id, 'I’m new to bank fishing. Can you recommend a setup for under $50?');
+  assert.equal(first.body.status, 'clarify');
+  for (const question of ['Is shipping free over $30?', 'Can I combine shipping with another purchase?']) {
+    const shipping = await app.ask(id, question);
+    assert.deepEqual(shipping.body.sources.map(source => source.url), ['/shipping/']);
+  }
+  const noMatch = await app.ask(id, 'Largemouth bass in open water.');
+  assert.equal(noMatch.body.status, 'fallback');
+  assert.match(noMatch.body.reply, /within your budget/);
+  assert.deepEqual(noMatch.body.sources, []);
+  const correction = await app.ask(id, 'My budget is now $80. What do you recommend?');
+  assert.equal(correction.body.status, 'answered');
+  assert.ok(correction.body.sources.some(source => source.url === '/products/bank-bass-spinning-kit/'));
+  assert.match(app.website.calls.at(-1).messages.at(-1).content, /budget \$80\.00/);
+});
+
+test('a long chat keeps confirmed facts after seven grounded exchanges, shipping and storage reload', async t => {
+  const provider = stubFetch(t, () => completion(JSON.stringify({ quotes: ['Q1'] })));
+  const app = shoppingContextFixture(live());
+  const id = await app.open();
+  assert.match((await app.ask(id, 'I fish from the bank for bass. I already have a rod and reel. My budget is $67.')).body.reply, /outfit you own/);
+  const detours = ['Bank Bass Spinning Kit', 'Pier Saltwater Spinning Combo', 'South Jetty Surf Kit'];
+  for (let index = 0; index < 7; index++) {
+    const result = await app.ask(id, 'How much does the ' + detours[index % detours.length] + ' cost?');
+    assert.equal(result.body.status, 'answered');
+  }
+  assert.equal((await app.ask(id, 'How much does standard shipping cost?')).body.status, 'answered');
+  const storage = app.namespace.storages.get(id);
+  const saved = storage.data.get('conversation');
+  assert.ok(saved.history.every(message => !message.content.includes('$67')));
+  assert.deepEqual(saved.shopper.facts, { setting: 'bank', target: 'bass', outfit: 'owned', budget: 6700 });
+  app.namespace.restart();
+  const corrected = await app.ask(id, 'Actually I don’t have a rod. What do you recommend within my earlier budget?');
+  assert.equal(corrected.body.status, 'answered');
+  assert.ok(corrected.body.sources.some(source => source.url === '/products/bank-bass-spinning-kit/'));
+  const search = app.website.calls.at(-1).messages;
+  assert.ok(search.length <= 5 && search.every(message => message.content.length <= 600));
+  assert.match(search.at(-1).content, /bank fishing.*target bass.*needs a full outfit.*budget \$67\.00/);
+  const prompt = provider.at(-1).body.messages;
+  assert.ok(prompt.length <= 8);
+  assert.match(prompt.at(-1).content, /bank fishing.*target bass.*needs a full outfit.*budget \$67\.00/);
+
+  assert.equal((await app.ask(id, 'Now help me pick a gift.')).body.status, 'clarify');
+  const reset = storage.data.get('conversation');
+  assert.deepEqual(reset.shopper.facts, {});
+  assert.deepEqual(reset.history, []);
+  assert.equal(reset.turns.length, saved.turns.length + 2);
+});
+
+test('switching fishing settings keeps the budget for the same purchase and a new purchase clears it', async () => {
+  const app = shoppingContextFixture();
+  const id = await app.open();
+  await app.ask(id, 'I’m new to bank fishing. Can you recommend a setup for under $50?');
+  assert.equal((await app.ask(id, 'Actually, surf fishing instead.')).body.status, 'clarify');
+  const limited = await app.ask(id, 'An open beach with longer casts.');
+  assert.match(limited.body.reply, /within your budget/);
+  const reset = await app.ask(id, 'Now help me pick a gift.');
+  assert.equal(reset.body.status, 'clarify');
+  const gift = await app.ask(id, 'Surf fishing on an open beach with longer casts.');
+  assert.equal(gift.body.status, 'answered');
+  assert.ok(gift.body.sources.some(source => source.url === '/products/south-jetty-surf-kit/'));
+  assert.doesNotMatch(JSON.stringify(app.website.calls.at(-1).messages), /\$50/);
+  const stored = app.namespace.storages.get(id).data.get('conversation').shopper;
+  assert.equal(stored.facts.budget, undefined);
+  assert.equal(stored.facts.setting, 'surf');
+});
+
+test('a first setting preserves earlier shopper facts and a standalone gear correction takes effect', async () => {
+  const app = shoppingContextFixture();
+  const id = await app.open();
+  await app.ask(id, 'I want to catch bass and I already have a rod and reel. My budget is $67.');
+  const advice = await app.ask(id, 'I’m new to bank fishing. What should I get?');
+  assert.match(advice.body.reply, /outfit you own/);
+  assert.deepEqual(advice.body.sources, []);
+  await app.ask(id, 'Actually I don’t have a rod.');
+  const update = app.namespace.storages.get(id).data.get('conversation').shopper.facts;
+  assert.deepEqual(update, { setting: 'bank', target: 'bass', outfit: 'new', budget: 6700 });
+  assert.ok((await app.ask(id, 'What do you recommend?')).body.sources.some(source => source.url === '/products/bank-bass-spinning-kit/'));
+});
+
+test('a reset combined with a policy question blanks the prior budget in all prompt paths', async t => {
+  const provider = stubFetch(t, call => completion(JSON.stringify([
+    { quotes: ['Q1'] }, { reply: 'It’s good to hear from you.' }, { supported: true },
+  ][call - 1])));
+  const app = shoppingContextFixture(live());
+  const id = await app.open();
+  await app.ask(id, 'My budget is $50.');
+  const shipping = await app.ask(id, 'Start over. What is your shipping policy?');
+  assert.deepEqual(shipping.body.sources.map(source => source.url), ['/shipping/']);
+  assert.equal((await app.ask(id, 'How has your day been?')).body.status, 'casual');
+  const state = app.namespace.storages.get(id).data.get('conversation');
+  assert.deepEqual(state.shopper.facts, {});
+  assert.equal(state.turns.length, 3);
+  assert.doesNotMatch(JSON.stringify(app.website.calls), /\$50/);
+  assert.doesNotMatch(JSON.stringify(provider.map(call => call.body.messages)), /\$50/);
+});
+
+test('a legacy intake survives restart and failed commit, and Retry saves the correction once', async () => {
+  const app = shoppingContextFixture();
+  const id = await app.open();
+  const storage = app.namespace.storages.get(id);
+  const saved = storage.data.get('conversation');
+  const opening = 'I’m new to bank fishing. Can you recommend a setup for under $50?';
+  saved.turns.push({
+    turnId: randomUUID(), text: opening, result: { status: 'clarify', reply: 'What are you targeting?', sources: [] },
+    buying: { id: 'bank', inputs: [opening] },
+  });
+  app.namespace.restart();
+  assert.equal((await app.ask(id, 'Count from 1 to 1000.')).body.status, 'refused');
+  assert.equal((await app.ask(id, 'How much does standard shipping cost?')).body.status, 'answered');
+  assert.equal(storage.data.get('conversation').shopper.facts.budget, 5000);
+
+  const put = storage.put.bind(storage);
+  const before = storage.data.get('conversation').turns.length;
+  storage.put = async (key, next) => {
+    if (next.turns.length > before) throw new Error('Simulated final write failure');
+    await put(key, next);
+  };
+  const turn = randomUUID();
+  const correction = 'Largemouth bass in open water. My budget is now $80.';
+  const error = await app.ask(id, correction, turn);
+  assert.equal(error.body.code, 'storage_unavailable');
+  assert.equal(storage.data.get('conversation').shopper.facts.budget, 5000);
+  assert.equal(storage.data.get('conversation').pending.turnId, turn);
+  storage.put = put;
+  app.namespace.restart();
+
+  const answer = await app.ask(id, correction, turn);
+  assert.equal(answer.body.status, 'answered');
+  assert.ok(answer.body.sources.some(source => source.url === '/products/bank-bass-spinning-kit/'));
+  const committed = storage.data.get('conversation');
+  assert.equal(committed.shopper.facts.budget, 8000);
+  assert.equal(committed.turns.length, before + 1);
+  const calls = app.website.calls.length;
+  assert.equal((await app.ask(id, correction, turn)).body.replayed, true);
+  assert.equal(app.website.calls.length, calls);
+  assert.deepEqual(storage.data.get('conversation'), committed);
 });
 
 test('the website-backed mode restricts source URLs, reserves budget, and selects DeepSeek Flash', async t => {

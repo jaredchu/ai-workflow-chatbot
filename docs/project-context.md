@@ -78,6 +78,10 @@ The public storefront kept one chat across product, shipping, and cart pages
 and replayed a dropped reply on explicit Retry after reload. The temporary
 preview also verified restart after a lost first response and expiry.
 
+The [long-conversation ticket](tickets/retain-long-chat-context.md) is
+implemented and tested locally. The Worker keeps bounded purchase facts
+and product references through long exchanges and policy detours.
+
 ### Open tickets
 
 Opus and Astra reviewed the storefront and Worker at [revision `032cc38`](https://github.com/jaredchu/ai-workflow-chatbot/commit/032cc3801e606cf6e52397b329c8143211d6f744).
@@ -85,7 +89,6 @@ The 65-test baseline passed. The tickets record source findings and local
 reproductions from that review.
 
 - [Expand the storefront catalog and price range](tickets/expand-storefront-catalog.md)
-- [Retain shopper context in long conversations](tickets/retain-long-chat-context.md)
 - [Route plain-language catalog questions](tickets/route-catalog-discovery.md)
 - [Honor component requests before choosing a full kit](tickets/honor-component-shopping-intent.md)
 - [Keep relevant products in the search evidence window](tickets/improve-catalog-search-coverage.md)

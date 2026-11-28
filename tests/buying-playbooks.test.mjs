@@ -98,6 +98,9 @@ test('buying choices respect gear already owned, budget, and a change of setting
   assert.equal(buyingAdvice('How are you doing?', bank), undefined);
   const uncertain = buyingAdvice('Bass or bluegill.', bank);
   assert.equal(buyingAdvice('Just bluegill.', uncertain.pending).product.sku, 'LC-PAN-01');
+  const mixedTargets = buyingAdvice('I’m new to bank fishing and targeting bass or trout.');
+  assert.match(mixedTargets.reply, /which/i);
+  assert.equal(buyingAdvice('Bass.', mixedTargets.pending).product.sku, 'LC-BASS-01');
 });
 
 test('pier and surf accept explicit gear answers and close incompatible weight questions', () => {

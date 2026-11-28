@@ -1,10 +1,12 @@
 import { ChatError } from '../../src/errors.mjs';
 import { selectProvider } from '../../src/providers.mjs';
 import { catalog } from '../domain/catalog.mjs';
-import { buyingAdvice } from '../domain/buying.mjs';
+import { productBySku } from '../public/store/catalog.mjs';
+import { buyingAdvice, purchaseBoundary, purchaseContext, updatePurchase } from '../domain/buying.mjs';
 import {
-  acceptedStoreOffer, cartActionsForSources, catalogDetailProduct, customDocumentsForQuestion, previousStoreTurn,
-  resolveCartRequest, shopPageForQuestion, storeDomain, storefrontCatalog, storefrontSmallTalk, storefrontSubject,
+  acceptedStoreOffer, cartActionsForSources, catalogDetailProduct, citedProductSkus, customDocumentsForQuestion,
+  previousStoreTurn, productAttributeReply, productFollowUp, resolveCartRequest, shopPageForQuestion,
+  storeDomain, storefrontCatalog, storefrontSmallTalk, storefrontSubject,
 } from '../domain/store.mjs';
 import { reserveUpstreamBudget } from './abuse.mjs';
 import { domain } from '../domain/scope.mjs';
@@ -21,10 +23,22 @@ const notFound = () => appError(404, 'conversation_not_found', 'This conversatio
 const reused = () => appError(409, 'turn_mismatch', 'This turn ID was already used with different text.');
 const exhausted = () => appError(429, 'attempts_exhausted', 'This message failed several times. Edit it or try again later.');
 
+function restoreShopper(state, catalog) {
+  if (state.shopper) return state.shopper;
+  const legacy = state.turns.findLast(turn => turn.result?.status !== 'casual')?.buying;
+  const inputs = legacy?.inputs ?? [];
+  const facts = inputs.reduce((previous, text, index) => updatePurchase(text, previous, index > 0).facts, {});
+  const products = state.turns.toReversed()
+    .filter(turn => turn.result?.status === STATUS.ANSWERED)
+    .map(turn => citedProductSkus(turn.result.sources, catalog)).find(skus => skus.length) ?? [];
+  return { facts, intake: inputs.length || null, products, attribute: null };
+}
+
 // One Durable Object per conversation. State is a single storage record:
 //   history  completed user/assistant pairs used as context (bounded)
 //   turns    completed turn results for idempotent replay (bounded by maxTurns)
 //   pending  the in-scope turn awaiting a successful attempt, with its attempt count
+//   shopper  bounded storefront facts, an intake counter and product references
 export class Conversation {
   constructor(ctx, env) {
     this.ctx = ctx;
@@ -112,28 +126,57 @@ export class Conversation {
     const offer = previous?.status === STATUS.ANSWERED ? acceptedStoreOffer(question, previous.reply) : undefined;
     const subject = offer ?? question;
     const decision = decideScope(subject, { hasContext: state.history.length > 0 }, this.domain);
+    if (decision.status === SCOPE.OFF_TOPIC && decision.reason !== 'unrelated') {
+      return this.commit(state, turnId, text, { status: STATUS.REFUSED, reply: this.domain.messages.refuse, sources: [] }, false);
+    }
     if (store && !offer && ['unrelated', 'domain', 'follow_up', 'needs_subject'].includes(decision.reason)) {
       const cartRequest = resolveCartRequest(subject, state.turns);
       if (cartRequest) return this.commit(state, turnId, text, cartRequest, false);
     }
-    const product = store ? catalogDetailProduct(subject) : null;
+    const purchaseRequest = store ? purchaseBoundary(subject) : undefined;
+    const freshPurchase = purchaseRequest?.fresh;
+    const detail = purchaseRequest?.question ?? subject;
+    const answerState = freshPurchase ? { ...state, history: [] } : state;
+    const shopper = freshPurchase ? { facts: {}, intake: null, products: [], attribute: null, startedAt: state.turns.length }
+      : store ? restoreShopper(state, this.catalog) : undefined;
+    const namedProduct = store ? catalogDetailProduct(detail) : null;
     const grounded = store ? state.turns.findLast(turn => turn.result?.status === STATUS.ANSWERED)?.result : undefined;
-    const followUp = !product && ['unrelated', 'follow_up'].includes(decision.reason) && grounded?.sources.length === 1;
-    const previousKey = followUp ? grounded.sources[0].key : undefined;
-    const shopPage = store ? shopPageForQuestion(subject, previousKey) : undefined;
+    const followUp = !namedProduct && ['unrelated', 'follow_up'].includes(decision.reason) && grounded?.sources.length === 1;
+    const previousKey = !freshPurchase && followUp ? grounded.sources[0].key : undefined;
+    const namedPage = store ? shopPageForQuestion(detail) : undefined;
+    const attribute = store && !namedPage ? productFollowUp(detail, shopper.products, shopper.attribute) : undefined;
+    if (attribute && !attribute.product) {
+      const reply = 'Which product do you mean? Please tell me its name.';
+      return this.commit(answerState, turnId, text, { status: STATUS.CLARIFY, reply, sources: [] }, false,
+        { ...shopper, products: attribute.implicit ? shopper.products : [], attribute: attribute.attribute });
+    }
+    const product = attribute?.product ?? namedProduct;
     const hasCustomSearch = store && this.env.KNOWLEDGE_SOURCE === 'ai-search' && typeof this.env.CUSTOM_SEARCH?.search === 'function';
-    const canConsult = decision.status !== SCOPE.OFF_TOPIC || decision.reason === 'unrelated';
-    const pendingBuying = state.turns.findLast(turn => turn.result?.status !== 'casual')?.buying;
-    const buying = hasCustomSearch && canConsult && !shopPage && !product ? buyingAdvice(subject, pendingBuying) : undefined;
+    const candidate = store && !namedPage && !product && !offer
+      ? updatePurchase(subject, shopper.facts, shopper.intake !== null) : undefined;
+    const shopPage = namedPage ?? (store && !product && !candidate?.consultation ? shopPageForQuestion(detail, previousKey) : undefined);
+    const purchase = shopPage ? undefined : candidate;
+    const changed = purchase?.applies;
+    let nextShopper = changed
+      ? { ...shopper, facts: purchase.facts, ...(purchase.reset && { intake: null, products: [], attribute: null }) }
+      : shopper;
+    const pendingBuying = shopper && nextShopper.intake !== null ? { steps: nextShopper.intake } : undefined;
+    const buying = purchase && (hasCustomSearch || freshPurchase && !purchase.facts.setting)
+      ? buyingAdvice(subject, pendingBuying, purchase) : undefined;
     if (buying?.reply) {
       const status = buying.pending ? STATUS.CLARIFY : STATUS.FALLBACK;
-      return this.commit(state, turnId, text, { status, reply: buying.reply, sources: [] }, false, buying.pending);
+      return this.commit(answerState, turnId, text, { status, reply: buying.reply, sources: [] }, false,
+        { ...nextShopper, intake: buying.pending?.steps ?? null });
     }
     const custom = hasCustomSearch
       ? (buying ? [buying.document] : customDocumentsForQuestion(subject, shopPage ? undefined : previousKey)).filter(document =>
         !this.catalog.some(entry => entry.key === document.key || entry.aliases?.includes(document.key)))
       : [];
-    const knownSubject = product || shopPage || buying || custom.length > 0;
+    if (changed && !buying && !custom.length && (purchase.factsOnly || decision.reason === 'unrelated' && !purchase.asksRecommendation)) {
+      const reply = 'I’ll use that for your current shopping request.';
+      return this.commit(answerState, turnId, text, { status: 'casual', reply, sources: [] }, false, nextShopper);
+    }
+    const knownSubject = product || shopPage || buying || custom.length > 0 || purchase?.applies;
     const smallTalk = store && !knownSubject && ['unrelated', 'greeting'].includes(decision.reason);
     if (decision.status === SCOPE.OFF_TOPIC && !(decision.reason === 'unrelated' && (knownSubject || smallTalk))) {
       return this.commit(state, turnId, text, { status: STATUS.REFUSED, reply: this.domain.messages.refuse, sources: [] }, false);
@@ -152,45 +195,61 @@ export class Conversation {
       return this.finishWithError(state, turnId, text, exhausted());
     }
     const pendingState = { ...state, pending: { turnId, text, attempts } };
+    const commitState = freshPurchase ? { ...pendingState, history: [] } : pendingState;
     await this.save(pendingState);
 
     try {
       if (settings.upstream) await reserveUpstreamBudget(this.env, visitor);
       this.assertActive(pendingState);
       if (smallTalk) {
-        const raw = await this.complete(buildCasualMessages(state.turns, text), attempts);
+        const raw = await this.complete(buildCasualMessages(state.turns.slice(shopper?.startedAt ?? 0), text), attempts);
         const result = await verifyCasualReply(raw, this.catalog, this.domain,
           (reply, evidence) => this.checkDraft(text, reply, evidence, attempts));
         return await this.commit(pendingState, turnId, text, result, false);
       }
       const target = buying?.product ?? product;
-      const shopperQuestion = buying?.context ?? text;
-      const query = buying ? `${target.name}: ${shopperQuestion}` : shopPage ? `${shopPage.title}: ${subject}` : subject;
-      const messages = searchMessages(state.history, query, { historyMessages: limits.searchHistoryMessages });
+      const context = !shopPage && !attribute && (buying || purchase?.asksRecommendation)
+        ? purchaseContext(nextShopper.facts) : '';
+      const shopperQuestion = context ? `${context}\n${text}` : text;
+      const attributeQuery = attribute?.attribute === 'included' ? 'In the package. What is included?' : 'Availability. Is it in stock?';
+      const query = attribute ? `${target.name}: ${attributeQuery}`
+        : buying ? `${target.name}: ${context}\n${subject}`
+          : shopPage ? `${shopPage.title}: ${subject}`
+            : context ? `${context}\n${subject}` : subject;
+      const messages = searchMessages(answerState.history, query, { historyMessages: limits.searchHistoryMessages });
+      const budget = !target && purchase?.asksRecommendation ? nextShopper.facts.budget : undefined;
       const sources = shopPage
         ? this.catalog.filter(entry => entry.policy === shopPage.slug)
-        : this.catalog.filter(entry => !entry.policy && (!target || entry.sku === target.sku));
+        : this.catalog.filter(entry => !entry.policy && (!target || entry.sku === target.sku)
+          && (budget === undefined || productBySku.get(entry.sku)?.price <= budget));
       const supplemental = custom.length ? { source: this.env.CUSTOM_SEARCH, catalog: custom } : undefined;
       let evidence = await retrieve(this.searchSource(settings), messages, sources, limits, supplemental);
       this.assertActive(pendingState);
+      if (attribute) {
+        const result = productAttributeReply(attribute.attribute, target, evidence, this.catalog)
+          ?? fallback(this.domain, 'no_evidence');
+        if (result.status === STATUS.ANSWERED) result.cartActions = cartActionsForSources(result.sources, this.catalog);
+        return await this.commit(commitState, turnId, text, result, true, { ...nextShopper, attribute: null });
+      }
+      if (buying) nextShopper = { ...nextShopper, intake: null };
       const pair = buying && buyingQuotePair(evidence, buying.product, buying.document.key);
       if (buying && !pair) evidence = evidence.filter(entry => entry.key !== buying.document.key);
-      if (!evidence.length) return await this.commit(pendingState, turnId, text, fallback(this.domain, 'no_evidence'), true);
+      if (!evidence.length) return await this.commit(commitState, turnId, text, fallback(this.domain, 'no_evidence'), true, nextShopper);
       const quotes = pair ?? (store && settings.provider !== 'mock' ? candidateQuotes(evidence) : null);
-      if (quotes && !quotes.length) return await this.commit(pendingState, turnId, text, fallback(this.domain, 'no_evidence'), true);
+      if (quotes && !quotes.length) return await this.commit(commitState, turnId, text, fallback(this.domain, 'no_evidence'), true, nextShopper);
       const citationCatalog = this.catalog.concat(custom);
       const verifiedPair = pair && JSON.stringify({ quotes: pair.map(quote => quote.id) });
       const raw = verifiedPair && settings.provider === 'mock' ? verifiedPair
-        : await this.generate(settings, { messages, evidence, quotes, history: state.history, text: shopperQuestion, attempts });
+        : await this.generate(settings, { messages, evidence, quotes, history: answerState.history, text: shopperQuestion, attempts });
       const verify = answer => verifyStoreReply(answer, quotes, evidence, citationCatalog, this.domain, {
         ...limits,
-        checkDraft: (reply, excerpts) => this.checkDraft(shopperQuestion, reply, excerpts, attempts),
+        checkDraft: (reply, excerpts) => this.checkDraft(text, reply, excerpts, attempts),
       });
       let result = quotes ? await verify(raw)
         : verifyAnswer(raw, evidence, citationCatalog, this.domain, limits);
       if (verifiedPair && result.sources.length !== pair.length) result = await verify(verifiedPair);
       if (store && result.status === STATUS.ANSWERED) result.cartActions = cartActionsForSources(result.sources, this.catalog);
-      return await this.commit(pendingState, turnId, text, result, true);
+      return await this.commit(commitState, turnId, text, result, true, nextShopper);
     } catch (error) {
       this.assertActive(pendingState);
       const failure = error instanceof ChatError
@@ -205,6 +264,7 @@ export class Conversation {
     const storedError = { status: error.status, code: error.code, message: error.message };
     await this.save({
       ...state,
+      ...(this.storefront && { shopper: restoreShopper(state, this.catalog) }),
       pending: null,
       turns: [...state.turns, { turnId, text, error: storedError }],
     });
@@ -246,16 +306,18 @@ export class Conversation {
     }
   }
 
-  // The only write after a successful turn: history, turn cache, and pending change together.
-  async commit(base, turnId, text, result, inScope, buying) {
+  // Save context with the completed result. Pending attempts and replays never apply it.
+  async commit(base, turnId, text, result, inScope, shopper = this.storefront ? restoreShopper(base, this.catalog) : undefined) {
     this.assertActive(base);
     const stored = { status: result.status, reply: result.reply, sources: result.sources };
     if (result.cartActions) stored.cartActions = result.cartActions;
     if (result.reason) stored.reason = result.reason;
+    const products = shopper && result.status === STATUS.ANSWERED ? citedProductSkus(stored.sources, this.catalog) : [];
     const next = {
       ...base,
       pending: null,
-      turns: [...base.turns, { turnId, text, result: stored, ...(buying ? { buying } : {}) }],
+      turns: [...base.turns, { turnId, text, result: stored }],
+      ...(shopper && { shopper: products.length ? { ...shopper, products, attribute: null } : shopper }),
       history: inScope
         ? [...base.history, { role: 'user', content: text }, { role: 'assistant', content: result.reply }].slice(-limits.maxHistoryMessages)
         : base.history,

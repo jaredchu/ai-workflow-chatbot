@@ -161,6 +161,36 @@ export function catalogDetailProduct(text) {
   return subject ? namedProduct(subject) : null;
 }
 
+export function citedProductSkus(sources, manifest) {
+  const keys = new Set(sources.map(source => source.key));
+  return [...new Set(manifest.filter(entry => entry.sku && keys.has(entry.key)).map(entry => entry.sku))].slice(0, 3);
+}
+
+export function productFollowUp(text, skus, pending) {
+  const included = /^(?:what(?:['’]s| is) included(?: (?:with|in) (.+?))?|what does (.+?) come with|what comes with (.+?))[?.!]*$/i.exec(text);
+  const stock = /^is (.+?) in stock[?.!]*$/i.exec(text);
+  const attribute = included ? 'included' : stock ? 'stock' : pending;
+  if (!attribute) return;
+  const subject = included?.[1] || included?.[2] || included?.[3] || stock?.[1];
+  let product = namedProduct(subject ?? text.replace(/[?.!]+$/, ''));
+  if (!included && !stock && !product) return;
+  const implicit = !subject || /^(?:it|that|this)(?: (?:kit|item|product))?$/i.test(subject);
+  if (!product && implicit && skus.length === 1) product = productBySku.get(skus[0]);
+  return { attribute, product, implicit };
+}
+
+export function productAttributeReply(attribute, product, evidence, manifest) {
+  const value = attribute === 'included' ? product.includes : product.stock ? 'In stock' : 'Out of stock';
+  const document = manifest.find(entry => entry.sku === product.sku);
+  const normalized = text => text.toLowerCase().replace(/\\s+/g, ' ').trim();
+  if (!document || !evidence.some(item => item.key === document.key && normalized(item.text).includes(normalized(value)))) return;
+  return {
+    status: 'answered',
+    reply: attribute === 'included' ? product.name + ' includes ' + value : product.name + ' is ' + value.toLowerCase() + ' in the sample catalog.',
+    sources: [{ key: document.key, title: document.title, url: document.path }],
+  };
+}
+
 function action(product, quantity = 1) {
   return { sku: product.sku, quantity };
 }

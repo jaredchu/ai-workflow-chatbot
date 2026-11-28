@@ -1,8 +1,8 @@
 # Retain shopper context in long conversations
 
-**Status** Open · **Requested by** Project owner
+**Status** Implemented locally · **Requested by** Project owner
 
-## Current behavior
+## Original behavior
 
 The Worker stores up to 12 recent grounded messages, sends up to four previous
 messages to search, and sends up to six to answer generation. A local check
@@ -20,6 +20,21 @@ that uses a previous citation activates only after a one-source answer.
 [Scope classification](../../worker/src/scope.mjs) ·
 [Storefront routing](../../worker/domain/store.mjs)
 
+## Baseline before the fix
+
+A local Worker run reproduced three cases after the same-tab rollout.
+It used `STOREFRONT=true`, `CHAT_PROVIDER=mock`, and
+`KNOWLEDGE_SOURCE=ai-search`. A local search double returned the catalog
+fixture, and a custom search double enabled the consultation path:
+
+- After a cited Bank Bass kit answer, “What’s included?” returned a refusal
+  with zero citations.
+- A bank-fishing consultation respected a $50 budget when the shopper
+  immediately supplied target and water conditions. Inserting a shipping
+  question first lost the budget and let the next reply cite the $64 kit.
+- After seven intervening grounded exchanges, an early $67 budget was absent
+  from stored grounded history, search input, and generation input.
+
 ## Done when
 
 - An early budget, target species, setting, and existing outfit survive at
@@ -33,8 +48,18 @@ that uses a previous citation activates only after a one-source answer.
 - Regression checks cover bounded prompts, grounded citations, saved state
   after a restart, retry replay, and conversation isolation.
 
-## Next action
+## Implementation and verification
 
-Reproduce the short follow-up and long conversation in Worker tests. Design
-bounded state for active subjects, confirmed shopper constraints, and pending
-consultations that the search and answer paths can both use.
+Each Durable Object commits bounded shopper facts, the consultation step,
+and verified product references alongside the completed reply. Policy
+detours preserve the facts. A setting change within the same purchase keeps
+the budget and clears setting-specific details. An explicit new purchase
+clears the shopping facts and the prompt history from the old purchase.
+Product follow-ups with an unclear reference ask which item the shopper means.
+
+The [Worker regressions](../../tests/worker-rag.test.mjs) cover the three
+baseline cases and the product-plus-playbook variant. They also exercise
+budget correction, switching settings, starting a new purchase, older
+stored chats, an interrupted write, and replay without another update.
+The consultation tests use local primary and custom AI Search doubles. A
+stubbed provider captures the long-chat generation prompt.
