@@ -121,7 +121,7 @@ export const shopPages = [
         heading: 'Chat conversations',
         paragraphs: [
           'Each chat uses a random conversation ID, and the conversation expires 24 hours after it starts.',
-          'The conversation is stored in a Cloudflare Durable Object that schedules deletion when the chat expires. The page keeps the conversation ID only in memory, so reloading the page or choosing New chat starts a fresh conversation.',
+          'The conversation is stored in a Cloudflare Durable Object that schedules deletion when the chat expires. The browser keeps a copy of the visible chat, conversation ID and any pending message in this tab’s session storage so you can move between store pages or reload. Your browser may also restore or duplicate that copy with the tab. Choosing New chat clears it in the current tab. The guide clears it when it detects expiry.',
           'Anyone who has a conversation ID can continue that conversation, which is another reason not to share personal information in the chat.',
         ],
       },

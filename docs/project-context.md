@@ -73,6 +73,10 @@ Retry, replay, conversation isolation, and the live deployment dry run passed.
 The local Worker also passed with DeepSeek V4.1 Flash and the live AI Search
 index.
 
+The [same-tab chat ticket](tickets/resume-chat-across-pages.md) passed in a
+temporary Worker preview, including page navigation, reload, explicit Retry,
+restart after a lost first response, and expiry.
+
 ### Open tickets
 
 Opus and Astra reviewed the storefront and Worker at [revision `032cc38`](https://github.com/jaredchu/ai-workflow-chatbot/commit/032cc3801e606cf6e52397b329c8143211d6f744).
@@ -81,7 +85,6 @@ reproductions from that review.
 
 - [Expand the storefront catalog and price range](tickets/expand-storefront-catalog.md)
 - [Retain shopper context in long conversations](tickets/retain-long-chat-context.md)
-- [Resume chat across pages and open internal links in the same tab](tickets/resume-chat-across-pages.md)
 - [Route plain-language catalog questions](tickets/route-catalog-discovery.md)
 - [Honor component requests before choosing a full kit](tickets/honor-component-shopping-intent.md)
 - [Keep relevant products in the search evidence window](tickets/improve-catalog-search-coverage.md)

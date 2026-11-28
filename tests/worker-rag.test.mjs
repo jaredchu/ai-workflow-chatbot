@@ -590,10 +590,14 @@ test('failed alarm scheduling leaves no conversation record', async t => {
 test('conversations expire through the stored deadline and the alarm', async t => {
   stubFetch(t);
   const app = setup({ CONVERSATION_TTL_HOURS: '1' });
-  const id = await app.open();
+  const opened = await app.call('/api/conversations');
+  assert.equal(opened.status, 201);
+  const { conversationId: id, expiresAt, serverTime } = opened.body;
   const storage = app.namespace.storages.get(id);
   const state = storage.data.get('conversation');
   assert.ok(Math.abs(state.expiresAt - Date.now() - 3_600_000) < 5_000);
+  assert.equal(expiresAt, state.expiresAt);
+  assert.equal(serverTime, state.createdAt);
   assert.equal(storage.alarm, state.expiresAt);
   state.expiresAt = Date.now() - 1;
   app.namespace.restart();

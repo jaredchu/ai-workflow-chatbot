@@ -1,8 +1,8 @@
 # Resume chat across storefront pages and open internal links in the same tab
 
-**Status** Open · **Requested by** Project owner
+**Status** Implemented and verified in a temporary preview · **Requested by** Project owner
 
-## Current behavior
+## Original behavior
 
 Opus and Astra found that the browser keeps the conversation ID and retry
 state in module memory and the transcript in the page DOM. Loading another
@@ -31,9 +31,29 @@ conversation under the old transcript.
 - The privacy page describes the chosen session storage, retention, and
   expiry behavior before deployment and indexing.
 
-## Next action
+## Implementation and verification
 
-Choose a tab-scoped resume mechanism. Treat the conversation ID as a bearer
-credential, keep it out of URLs and logs, and test the navigation and expiry
-flow in a temporary browser preview.
-[Current privacy page source](../../worker/public/store/shop-pages.mjs)
+The Worker owns the conversation. The browser retains a bounded display
+copy and one pending message in `sessionStorage`. Citation URLs contain no
+conversation ID. Historical and replayed cart offers are read-only.
+[Browser session](../../worker/public/chat-session.mjs) ·
+[Privacy page source](../../worker/public/store/shop-pages.mjs)
+
+Temporary Chrome and Worker previews verified the storefront with the mock
+provider and catalog fixture:
+
+- The product citation opened in the same tab. The transcript survived
+  navigation through home, product, shipping, and cart, plus reload and Back.
+  The chat opened once, and a confirmed cart quantity remained unchanged.
+- Reloading after a dropped reply waited for explicit Retry with the original
+  turn ID. The Worker replayed the saved reply and the browser showed it once.
+  In the access-code preview, re-entering the code also preserved the pending
+  turn ID. The newly generated offer still had an Add button.
+- A dropped first opening response showed Restart chat through reload.
+  Restart restored the message as a draft. Only Send opened a new chat.
+- With a 30-second Worker lifetime and a browser clock two days ahead, chat
+  opened successfully and later expired. The Worker returned HTTP 404 for the
+  old ID, and the browser cleared the old conversation and transcript and
+  presented New chat. The preview served the updated privacy page.
+
+All 70 Node tests passed.

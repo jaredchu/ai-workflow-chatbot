@@ -59,7 +59,8 @@ async function route(request, env, pathname) {
     const conversationId = crypto.randomUUID();
     const response = await callConversation(env, conversationId, '/init', { ttlMs: settings.ttlMs });
     if (!response.ok) return response;
-    return json(201, { conversationId });
+    const { expiresAt, serverTime } = await response.json();
+    return json(201, { conversationId, expiresAt, serverTime });
   }
   if (pathname === '/api/chat') {
     allow(request, 'POST');

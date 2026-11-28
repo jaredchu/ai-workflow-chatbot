@@ -131,6 +131,14 @@ version can resume its counters and restore a same-day budget denial.
 
 ## Store conversations in Durable Objects
 
+The Worker returns the conversation ID, server time, and expiry when it opens
+a chat. The storefront uses the server’s lifetime to set its local deadline
+and keeps a bounded display copy in the tab’s session storage. After a
+reload, a pending message waits for an explicit Retry with the same turn ID.
+Earlier cart offers and replayed replies are read-only. The browser clears
+the snapshot on New chat or detected expiry, and prompts for an explicit
+restart when the first opening could not be confirmed.
+
 Each conversation is a Durable Object addressed by a server-generated UUID. It
 holds one storage record with the bounded history, completed turn results, and
 at most one pending turn with its attempt count. A pending turn is written

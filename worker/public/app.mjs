@@ -1,5 +1,6 @@
 import { addToCart } from './shop.mjs';
 import { productBySku } from './store/catalog.mjs';
+import { chatSessionKey, displayReply, newChatSession, openedConversation, restoreChatSession } from './chat-session.mjs';
 
 const messages = document.querySelector('#messages');
 const starter = document.querySelector('#starter');
@@ -20,8 +21,9 @@ const providerLabels = { mock: 'Mock replies', openai: 'OpenAI', deepseek: 'Deep
 const knowledgeLabels = { fixture: 'Bundled catalog', 'ai-search': 'AI Search' };
 const statusNotes = { refused: 'Outside this assistant’s scope', clarify: 'Needs more detail', fallback: 'Not covered by the catalog' };
 
-let conversationId = null;
-let failedTurn = null;
+let chat = newChatSession();
+let pendingItem = null;
+let activeRequest = null;
 let busy = false;
 let siteKey;
 let challengeScript;
@@ -29,14 +31,15 @@ let challengeWidget;
 let challengeToken;
 
 class RequestError extends Error {
-  constructor(message, retryable, code) {
+  constructor(message, retryable, code, status) {
     super(message);
     this.retryable = retryable;
     this.code = code;
+    this.status = status;
   }
 }
 
-function append(role, content, { status, sources = [], cartActions = [] } = {}) {
+function append(role, content, { status, sources = [], cartActions = [] } = {}, readOnlyOffers = false) {
   starter.hidden = true;
   const item = document.createElement('li');
   item.className = 'message';
@@ -52,20 +55,16 @@ function append(role, content, { status, sources = [], cartActions = [] } = {}) 
     note.textContent = statusNotes[status];
     item.append(note);
   }
-  // Off-site Markdown cites its approved title. Only app-owned paths become links.
-  const citations = sources.filter(source => typeof source?.title === 'string'
-    && (source.url === undefined || (typeof source.url === 'string' && /^\/(?!\/)/.test(source.url))));
-  if (citations.length) {
+  // Display snapshots have already checked which citations can become links.
+  if (sources.length) {
     const list = document.createElement('ul');
     list.className = 'sources';
     list.setAttribute('aria-label', 'Sources');
-    for (const source of citations) {
+    for (const source of sources) {
       const entry = document.createElement('li');
       if (source.url) {
         const link = document.createElement('a');
         link.href = source.url;
-        link.target = '_blank';
-        link.rel = 'noopener';
         link.textContent = source.title;
         entry.append(link);
       } else {
@@ -78,6 +77,12 @@ function append(role, content, { status, sources = [], cartActions = [] } = {}) 
   for (const { sku, quantity } of cartActions) {
     const product = productBySku.get(sku);
     if (!product || !Number.isInteger(quantity) || quantity < 1 || quantity > product.stock) continue;
+    if (readOnlyOffers) {
+      const offer = document.createElement('small');
+      offer.textContent = 'Previous offer for ' + quantity + ' × ' + product.name + '. Ask again to add it.';
+      item.append(offer);
+      continue;
+    }
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'button assistant-add';
@@ -96,8 +101,7 @@ function append(role, content, { status, sources = [], cartActions = [] } = {}) 
 
 function setBusy(value) {
   busy = value;
-  // The composer cannot send while busy or while a failed turn awaits retry, so lock the draft too.
-  const locked = value || failedTurn !== null;
+  const locked = value || chat.pending !== null || chat.phase !== 'ready';
   send.disabled = input.readOnly = locked;
   for (const button of examples.querySelectorAll('button')) button.disabled = locked;
   newChat.disabled = retry.disabled = value;
@@ -107,6 +111,62 @@ function showError(message, canRetry) {
   errorText.textContent = message;
   retry.hidden = !canRetry;
   feedback.hidden = false;
+}
+
+function remember(next) {
+  chat = next;
+  try {
+    window.sessionStorage.setItem(chatSessionKey, JSON.stringify(next));
+  } catch {
+    // Keep the current page usable if the browser denies storage.
+  }
+}
+
+function renderSession() {
+  messages.replaceChildren();
+  starter.hidden = false;
+  feedback.hidden = retry.hidden = true;
+  pendingItem = null;
+  newChat.textContent = chat.phase === 'restart' ? 'Restart chat' : 'New chat';
+  for (const { text, result } of chat.turns) {
+    append('user', text);
+    append('assistant', result.reply, result, true);
+  }
+  if (chat.phase === 'expired') {
+    showError('This chat expired. Choose New chat to start again.', false);
+  } else if (chat.phase === 'restart') {
+    showError('The first chat opening could not be confirmed. Choose Restart chat to try again.', false);
+  } else if (chat.pending) {
+    pendingItem = append('user', chat.pending.text);
+    showError('This message is waiting for a reply. Choose Retry to continue.', true);
+  }
+  setBusy(busy);
+}
+
+function restoreSession() {
+  let raw;
+  try {
+    raw = window.sessionStorage.getItem(chatSessionKey);
+  } catch {
+    raw = JSON.stringify(chat);
+  }
+  remember(restoreChatSession(raw));
+  renderSession();
+}
+
+function expireChat() {
+  remember(newChatSession('expired'));
+  resetChallenge();
+  input.value = '';
+  renderSession();
+}
+
+function checkExpiry() {
+  if (chat.conversation && chat.conversation.localExpiresAt <= Date.now()) {
+    expireChat();
+    return true;
+  }
+  return false;
 }
 
 async function postJson(path, body) {
@@ -120,7 +180,8 @@ async function postJson(path, body) {
   }
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new RequestError(result.error || 'The chat could not process this message.', result.retryable ?? response.status >= 500, result.code);
+    throw new RequestError(result?.error || 'The chat could not process this message.',
+      result?.retryable ?? response.status >= 500, result?.code, response.status);
   }
   return result;
 }
@@ -158,77 +219,97 @@ function resetChallenge() {
   window.turnstile.reset(challengeWidget);
 }
 
-async function openConversation() {
+async function openConversation(request) {
   await infoReady;
+  if (activeRequest !== request) return;
   if (!siteKey) return postJson('/api/conversations', {});
   try {
     await renderChallenge();
   } catch {
-    throw new RequestError('The verification check could not load. Try again.', false);
+    throw new RequestError('The verification check could not load. Try again.', false, 'challenge_unavailable');
   }
-  if (!challengeToken) throw new RequestError('Complete the verification above, then send your message.', false);
+  if (activeRequest !== request) return;
+  if (!challengeToken) throw new RequestError('Complete the verification above, then send your message.', false, 'challenge_required');
   try {
     const opened = await postJson('/api/conversations', { turnstileToken: challengeToken });
+    if (activeRequest !== request) return;
     challengeToken = undefined;
     verification.hidden = true;
     return opened;
   } catch (error) {
-    resetChallenge();
+    if (activeRequest === request) resetChallenge();
     throw error;
   }
 }
 
-async function attempt(turn) {
-  const retrying = failedTurn === turn;
+async function attempt(turn, retrying = false) {
+  if (checkExpiry()) return;
+  const request = {};
+  activeRequest = request;
+  remember({ ...chat, phase: chat.conversation ? 'ready' : 'opening', pending: turn });
   setBusy(true);
   feedback.hidden = true;
+  let needsCode = false;
   try {
-    if (!conversationId) {
-      const opened = await openConversation();
-      if (typeof opened.conversationId !== 'string') throw new RequestError('The chat could not start. Retry this message.', true);
-      conversationId = opened.conversationId;
+    if (!chat.conversation) {
+      const opened = await openConversation(request);
+      if (activeRequest !== request) return;
+      const conversation = openedConversation(opened);
+      if (!conversation) throw new RequestError('The first chat response was incomplete.', false);
+      remember({ ...chat, phase: 'ready', conversation });
     }
-    const result = await postJson('/api/chat', { conversationId, turnId: turn.turnId, text: turn.text });
-    if (typeof result.reply !== 'string') throw new RequestError('The reply was incomplete. Retry this message.', true);
-    failedTurn = null;
-    append('assistant', result.reply, {
-      status: result.status,
-      sources: Array.isArray(result.sources) ? result.sources : [],
-      cartActions: Array.isArray(result.cartActions) ? result.cartActions : [],
-    });
+    const result = await postJson('/api/chat', { conversationId: chat.conversation.conversationId, turnId: turn.turnId, text: turn.text });
+    if (activeRequest !== request) return;
+    const display = displayReply(result);
+    if (!display || result.turnId !== turn.turnId) throw new RequestError('The reply was incomplete. Retry this message.', true);
+    remember({ ...chat, pending: null, turns: [...chat.turns, { ...turn, result: display }] });
+    append('assistant', display.reply, display, result.replayed === true);
+    pendingItem = null;
     if (retrying) input.focus();
   } catch (error) {
+    if (activeRequest !== request) return;
     if (error.code === 'conversation_not_found') {
-      conversationId = null;
-      resetChallenge();
-    }
-    if (error.retryable) {
-      failedTurn = turn;
+      expireChat();
+    } else if (chat.phase === 'opening' && !['challenge_required', 'challenge_unavailable'].includes(error.code)
+        && (!error.status || error.status >= 500)) {
+      remember({ ...chat, phase: 'restart' });
+      renderSession();
+    } else if (chat.conversation && error.code === 'access_required') {
+      needsCode = true;
+      showError('Enter the access code, then choose Retry for this message.', true);
+    } else if (error.retryable) {
+      remember({ ...chat, phase: 'ready' });
       showError(error.message, true);
     } else {
       // The server dropped this turn, so remove its bubble and return the text for editing,
       // unless the composer already holds a separate draft.
-      failedTurn = null;
-      turn.item.remove();
+      remember({ ...chat, phase: 'ready', pending: null });
+      pendingItem?.remove();
+      pendingItem = null;
       if (!messages.children.length) starter.hidden = false;
       if (!input.value.trim()) input.value = turn.text;
       showError(error.message, false);
     }
   } finally {
-    setBusy(false);
-    if (failedTurn) retry.focus();
+    if (activeRequest === request) {
+      activeRequest = null;
+      setBusy(false);
+      if (needsCode && !access.hidden) accessCode.focus();
+      else if (!retry.hidden && chat.pending) retry.focus();
+    }
   }
 }
 
 function sendMessage(text) {
-  if (!text || busy || failedTurn) return;
-  void attempt({ turnId: crypto.randomUUID(), text, item: append('user', text) });
+  if (!text || busy || chat.pending || chat.phase !== 'ready' || checkExpiry()) return;
+  pendingItem = append('user', text);
+  void attempt({ turnId: crypto.randomUUID(), text });
 }
 
 form.addEventListener('submit', event => {
   event.preventDefault();
   const text = input.value.trim();
-  if (!text || busy || failedTurn) return;
+  if (!text || busy || chat.pending || chat.phase !== 'ready') return;
   input.value = '';
   sendMessage(text);
 });
@@ -245,20 +326,16 @@ input.addEventListener('keydown', event => {
   else send.click();
 });
 retry.addEventListener('click', () => {
-  if (failedTurn && !busy) void attempt(failedTurn);
+  if (chat.pending && chat.phase === 'ready' && !busy) void attempt(chat.pending, true);
 });
 newChat.addEventListener('click', () => {
   if (busy) return;
-  conversationId = null;
+  const draft = chat.phase === 'restart' ? chat.pending?.text ?? '' : '';
+  remember(newChatSession());
   resetChallenge();
   if (siteKey) verification.hidden = false;
-  failedTurn = null;
-  messages.replaceChildren();
-  starter.hidden = false;
-  feedback.hidden = true;
-  retry.hidden = true;
-  input.value = '';
-  setBusy(false);
+  renderSession();
+  input.value = draft;
   input.focus();
 });
 
@@ -289,5 +366,17 @@ const infoReady = fetch('/api/info').then(response => response.json()).then(info
 }).catch(() => {});
 
 new MutationObserver(() => {
-  if (guide.open && !conversationId) void infoReady.then(renderChallenge).catch(() => {});
+  if (!guide.open || busy || checkExpiry()) return;
+  if (chat.phase === 'ready' && !chat.conversation) void infoReady.then(renderChallenge).catch(() => {});
 }).observe(guide, { attributes: true, attributeFilter: ['open'] });
+
+// Leave the pending snapshot intact if navigation interrupts a request. A
+// document revived by Back reads the tab's current snapshot before drawing.
+window.addEventListener('pagehide', () => { activeRequest = null; });
+window.addEventListener('pageshow', event => {
+  if (!event.persisted) return;
+  busy = false;
+  input.value = '';
+  restoreSession();
+});
+restoreSession();

@@ -65,7 +65,7 @@ export class Conversation {
     const state = { version: 1, createdAt: now, expiresAt: now + ttlMs, history: [], turns: [], pending: null };
     await this.ctx.storage.setAlarm(state.expiresAt);
     await this.save(state);
-    return { ok: true };
+    return { expiresAt: state.expiresAt, serverTime: now };
   }
 
   async turn({ turnId, text, visitor }) {
