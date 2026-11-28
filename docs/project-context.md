@@ -48,6 +48,16 @@ The Worker runs locally with Durable Objects and the bundled catalog. Cloudflare
 AI Search indexed the six sample catalog documents. The Worker also returned
 cited recommendations using that index and mock generation during local
 validation. Provider request formats are covered with stubs.
+
+## Hosted verification
+
+On November 28, 2026, [source `db1d52e`](https://github.com/jaredchu/ai-workflow-chatbot/commit/db1d52efab6f530f9c0aecefe6d744b01ab70441)
+deployed to the [access-code-protected Worker](https://ai-workflow-chatbot-search.viweb.workers.dev/)
+as version `3c4db3b6-69ea-4006-8011-a0e0a5ae1fb9`. The hosted Worker
+queried the real AI Search index and used mock generation. The hosted check
+verified pond-bass and saltwater-pier recommendations with working catalog
+citations, a contextual follow-up, and refusals for the counting request and
+three variants. The final independent review and 33 local tests passed.
 [README](../README.md) · [Support harness guide](support-harness.md)
 
 ## Publication

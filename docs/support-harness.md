@@ -19,9 +19,9 @@ context.
 2. **Domain terms allow the turn.** A message containing a catalog term such as
    rod, line, hook, pier, or bass is `in_scope`. Numbers alone never cause a
    refusal, so “Is 20 lb braid enough for a pier?” is answered.
-3. **Follow-up terms depend on context.** Words such as cheaper, size, or it
-   are `in_scope` after a prior in-scope turn. Without one they get
-   `needs_clarification`.
+3. **Follow-ups depend on context.** Terms such as “cheaper” and “size,” and
+   question patterns such as “How long is it?”, are `in_scope` after a
+   prior in-scope turn. In a fresh chat they get `needs_clarification`.
 4. **Everything else is `off_topic`.**
 
 Refusals and clarifications use server-owned text and make no search or model
