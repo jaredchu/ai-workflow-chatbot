@@ -1,0 +1,199 @@
+import { ChatError } from '../../src/errors.mjs';
+import { selectProvider } from '../../src/providers.mjs';
+import { catalog } from '../domain/catalog.mjs';
+import { domain } from '../domain/scope.mjs';
+import { STATUS, buildAnswerMessages, fallback, mockAnswer, verifyAnswer } from './answer.mjs';
+import { appError, assertReady, errorResponse, json, limits, readSettings } from './config.mjs';
+import { createFixtureSearch, retrieve, searchMessages } from './retrieval.mjs';
+import { SCOPE, decideScope } from './scope.mjs';
+
+const STATE_KEY = 'conversation';
+const notFound = () => appError(404, 'conversation_not_found', 'This conversation was not found or has expired. Start a new chat.');
+const reused = () => appError(409, 'turn_mismatch', 'This turn ID was already used with different text.');
+const exhausted = () => appError(429, 'attempts_exhausted', 'This message failed several times. Edit it or try again later.');
+
+// One Durable Object per conversation. State is a single storage record:
+//   history  completed user/assistant pairs used as context (bounded)
+//   turns    completed turn results for idempotent replay (bounded by maxTurns)
+//   pending  the in-scope turn awaiting a successful attempt, with its attempt count
+export class Conversation {
+  constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
+    this.state = null;
+    this.inFlight = null;
+    this.fixture = null;
+    this.ready = ctx.blockConcurrencyWhile(async () => {
+      this.state = (await ctx.storage.get(STATE_KEY)) ?? null;
+    });
+  }
+
+  async fetch(request) {
+    try {
+      await this.ready;
+      const { pathname } = new URL(request.url);
+      if (request.method === 'POST' && pathname === '/init') return json(201, await this.init(await request.json()));
+      if (request.method === 'POST' && pathname === '/turn') return json(200, await this.turn(await request.json()));
+      return json(404, { error: 'Not found.', code: 'not_found', retryable: false });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+
+  async alarm() {
+    await this.ready;
+    if (!this.state) return;
+    if (this.state.expiresAt <= Date.now()) await this.clear();
+    else await this.ctx.storage.setAlarm(this.state.expiresAt);
+  }
+
+  async init({ ttlMs }) {
+    if (this.state && this.state.expiresAt > Date.now()) throw appError(409, 'conversation_exists', 'This conversation already exists.');
+    const now = Date.now();
+    const state = { version: 1, createdAt: now, expiresAt: now + ttlMs, history: [], turns: [], pending: null };
+    await this.ctx.storage.setAlarm(state.expiresAt);
+    await this.save(state);
+    return { ok: true };
+  }
+
+  async turn({ turnId, text }) {
+    if (!this.state) throw notFound();
+    if (this.state.expiresAt <= Date.now()) {
+      await this.clear();
+      throw notFound();
+    }
+    const state = this.state;
+    const done = state.turns.find(turn => turn.turnId === turnId);
+    if (done) {
+      if (done.text !== text) throw reused();
+      if (done.error) throw appError(done.error.status, done.error.code, done.error.message);
+      return { turnId, ...done.result, replayed: true };
+    }
+    if (this.inFlight) {
+      if (this.inFlight.turnId === turnId) {
+        if (this.inFlight.text !== text) throw reused();
+        throw appError(409, 'turn_in_progress', 'This message is still being answered. Retry in a moment.', { retryable: true });
+      }
+      throw appError(409, 'busy', 'Wait for the current reply before sending another message.');
+    }
+    if (state.pending && state.pending.turnId !== turnId) throw appError(409, 'retry_pending', 'Retry the failed message or start a new chat.');
+    if (state.pending && state.pending.text !== text) throw reused();
+    if (!state.pending && state.turns.length >= limits.maxTurns) {
+      throw appError(409, 'turn_limit', `This sample chat is limited to ${limits.maxTurns} messages. Start a new chat.`);
+    }
+
+    // No await between the checks above and this line, so only one generation runs at a time.
+    this.inFlight = { turnId, text };
+    try {
+      return await this.answer(state, turnId, text);
+    } finally {
+      this.inFlight = null;
+    }
+  }
+
+  async answer(state, turnId, text) {
+    const decision = decideScope(text, { hasContext: state.history.length > 0 }, domain);
+    if (decision.status === SCOPE.OFF_TOPIC) {
+      return this.commit(state, turnId, text, { status: STATUS.REFUSED, reply: domain.messages.refuse, sources: [] }, false);
+    }
+    if (decision.status === SCOPE.CLARIFY) {
+      return this.commit(state, turnId, text, { status: STATUS.CLARIFY, reply: domain.messages.clarify, sources: [] }, false);
+    }
+
+    const settings = readSettings(this.env);
+    assertReady(settings);
+    const attempts = (state.pending?.attempts ?? 0) + 1;
+    if (attempts > limits.maxAttempts) {
+      return this.finishWithError(state, turnId, text, exhausted());
+    }
+    const pendingState = { ...state, pending: { turnId, text, attempts } };
+    await this.save(pendingState);
+
+    try {
+      const messages = searchMessages(state.history, text, { historyMessages: limits.searchHistoryMessages });
+      const evidence = await retrieve(this.searchSource(settings), messages, catalog, limits);
+      this.assertActive(pendingState);
+      if (!evidence.length) return await this.commit(pendingState, turnId, text, fallback(domain, 'no_evidence'), true);
+      const raw = await this.generate(settings, { messages, evidence, history: state.history, text, attempts });
+      const result = verifyAnswer(raw, evidence, catalog, domain, limits);
+      return await this.commit(pendingState, turnId, text, result, true);
+    } catch (error) {
+      this.assertActive(pendingState);
+      const failure = error instanceof ChatError
+        ? error
+        : appError(503, 'upstream_error', 'The chat is temporarily unavailable. Retry this message.', { retryable: true });
+      if (!failure.retryable) return this.finishWithError(pendingState, turnId, text, failure);
+      throw failure;
+    }
+  }
+
+  async finishWithError(state, turnId, text, error) {
+    const storedError = { status: error.status, code: error.code, message: error.message };
+    await this.save({
+      ...state,
+      pending: null,
+      turns: [...state.turns, { turnId, text, error: storedError }],
+    });
+    throw error;
+  }
+
+  searchSource(settings) {
+    if (settings.knowledge === 'ai-search') return this.env.SUPPORT_SEARCH;
+    this.fixture ??= createFixtureSearch(this.env.ASSETS, catalog, domain);
+    return this.fixture;
+  }
+
+  async generate(settings, { messages, evidence, history, text, attempts }) {
+    if (settings.provider === 'mock') {
+      if (settings.mockFailFirstAttempt && attempts === 1) {
+        throw appError(503, 'upstream_error', 'Simulated provider outage. Retry this message.', { retryable: true });
+      }
+      return mockAnswer(messages, evidence, domain);
+    }
+    let provider;
+    try {
+      provider = selectProvider(this.env);
+    } catch {
+      throw appError(503, 'setup_required', 'Live setup is incomplete. Check CHAT_PROVIDER, CHAT_MODEL, and the provider key.');
+    }
+    const prompt = buildAnswerMessages({ domain, history, text, evidence, historyMessages: limits.promptHistoryMessages });
+    return provider.complete(prompt, { attempt: attempts, responseFormat: 'json' });
+  }
+
+  // The only write after a successful turn: history, turn cache, and pending change together.
+  async commit(base, turnId, text, result, inScope) {
+    this.assertActive(base);
+    const stored = { status: result.status, reply: result.reply, sources: result.sources };
+    if (result.reason) stored.reason = result.reason;
+    const next = {
+      ...base,
+      pending: null,
+      turns: [...base.turns, { turnId, text, result: stored }],
+      history: inScope
+        ? [...base.history, { role: 'user', content: text }, { role: 'assistant', content: result.reply }].slice(-limits.maxHistoryMessages)
+        : base.history,
+    };
+    await this.save(next);
+    return { turnId, ...stored, replayed: false };
+  }
+
+  // A slow upstream call may finish after the expiry alarm erased this record.
+  assertActive(base) {
+    if (this.state?.createdAt !== base.createdAt || base.expiresAt <= Date.now()) throw notFound();
+  }
+
+  async save(next) {
+    try {
+      await this.ctx.storage.put(STATE_KEY, next);
+    } catch {
+      throw appError(503, 'storage_unavailable', 'Conversation storage is temporarily unavailable. Retry this message.', { retryable: true });
+    }
+    this.state = next;
+  }
+
+  async clear() {
+    await this.ctx.storage.deleteAll();
+    this.state = null;
+    await this.ctx.storage.deleteAlarm();
+  }
+}

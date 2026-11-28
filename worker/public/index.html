@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tackle shop assistant</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <div>
+        <h1 id="title">Tackle shop assistant</h1>
+        <p id="tagline">Fictional fishing tackle shop sample</p>
+      </div>
+      <div class="modes" aria-label="Runtime modes">
+        <span id="provider" class="mode"></span>
+        <span id="knowledge" class="mode"></span>
+      </div>
+    </header>
+    <div id="setup" class="setup" role="alert" hidden>
+      <p>Live setup is incomplete.</p>
+      <ul id="setup-issues"></ul>
+    </div>
+    <section class="chat" aria-label="Chat">
+      <div class="chat-header">
+        <h2>Conversation</h2>
+        <button type="button" id="new-chat" class="secondary">New chat</button>
+      </div>
+      <div id="access" class="access" hidden>
+        <label for="access-code">Access code</label>
+        <input id="access-code" type="password" autocomplete="off" maxlength="200">
+      </div>
+      <ol id="messages" class="messages" aria-label="Messages" aria-live="polite"></ol>
+      <div id="starter" class="starter">
+        <h3>Try a sample question</h3>
+        <div id="examples" class="examples"></div>
+      </div>
+      <div class="feedback" id="feedback" hidden>
+        <p id="chat-error" role="status"></p>
+        <button id="retry" class="secondary" type="button" hidden>Retry</button>
+      </div>
+      <form id="composer" class="composer">
+        <label for="message">Message</label>
+        <textarea id="message" name="message" rows="2" maxlength="1000" required placeholder="Ask about rods, reels, line, or hooks"></textarea>
+        <button id="send" type="submit">Send</button>
+      </form>
+    </section>
+    <p class="note">Sample catalog only. Products and prices are invented, and nothing here describes real stock.</p>
+  </main>
+</body>
+</html>

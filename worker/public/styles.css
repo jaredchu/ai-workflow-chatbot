@@ -1,0 +1,59 @@
+/* Adapted from the legacy demo's public/styles.css. */
+:root {
+  font: 16px/1.5 system-ui, sans-serif;
+  color: #192634;
+  background: #eef2f2;
+  color-scheme: light;
+  --line: #d9e3e0;
+  --muted: #4b6060;
+  --green: #174c40;
+}
+body { margin: 0; }
+.app { width: min(100% - 2rem, 52rem); margin: 3rem auto; }
+.top, .chat-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.top { margin-bottom: 1.5rem; }
+.top h1 { margin: 0; letter-spacing: -.04em; font-size: clamp(1.6rem, 5vw, 2.7rem); }
+.top p { color: var(--muted); margin: .15rem 0 0; }
+.modes { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: flex-end; }
+.mode { color: var(--green); font-size: .85rem; background: #dcebe4; padding: .35rem .7rem; border-radius: 2rem; white-space: nowrap; }
+.mode:empty { display: none; }
+.setup { margin: 0 0 1rem; padding: .75rem 1rem; background: #fde4e1; border-radius: .55rem; }
+.setup p { margin: 0; font-weight: 650; }
+.setup ul { margin: .35rem 0 0; padding-left: 1.2rem; }
+.chat { background: #fff; border: 1px solid var(--line); border-radius: 1rem; }
+.chat-header { padding: 1rem 1.25rem; border-bottom: 1px solid var(--line); }
+.chat-header h2 { font-size: 1rem; margin: 0; }
+.access { padding: .75rem 1.25rem; border-bottom: 1px solid var(--line); display: flex; gap: .75rem; align-items: center; }
+.access label { font-weight: 650; font-size: .875rem; }
+.messages { list-style: none; padding: 0 1.25rem; margin: .75rem 0; display: grid; gap: .85rem; }
+.messages:empty { display: none; }
+.message { padding: .7rem .95rem; background: #f1f4f3; border-radius: .8rem; max-width: 80%; overflow-wrap: anywhere; }
+.message[data-role="user"] { justify-self: end; background: #dcebe4; }
+.message[data-status="refused"], .message[data-status="clarify"], .message[data-status="fallback"] { background: #fff7e8; }
+.message strong { display: block; font-size: .75rem; color: #3c5750; }
+.message p { margin: .2rem 0 0; white-space: pre-wrap; }
+.message small { display: block; margin-top: .3rem; color: var(--muted); }
+.sources { margin: .45rem 0 0; padding-left: 1.1rem; font-size: .875rem; }
+.sources a { color: var(--green); }
+.starter { padding: 2.5rem 1.25rem; }
+.starter h3 { margin: 0 0 .55rem; font-size: 1rem; }
+.examples { display: flex; flex-wrap: wrap; gap: .5rem; }
+.feedback { margin: .75rem 1.25rem; padding: .75rem; background: #fff2db; border-radius: .55rem; }
+.feedback p { margin: 0 0 .45rem; }
+.composer { padding: 1rem 1.25rem; border-top: 1px solid var(--line); display: grid; gap: .5rem; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.composer label { grid-column: 1 / -1; font-weight: 650; font-size: .875rem; }
+textarea, input { font: inherit; border: 1px solid #9ab3ad; border-radius: .5rem; padding: .55rem; }
+textarea { resize: vertical; min-height: 2.75rem; }
+button { font: inherit; color: #fff; background: var(--green); border: 1px solid var(--green); border-radius: .55rem; padding: .5rem .85rem; cursor: pointer; }
+.examples button { text-align: left; }
+button.secondary { background: #fff; color: var(--green); border-color: #9ab3ad; }
+button:disabled { cursor: default; opacity: .62; }
+button:focus-visible, textarea:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid #3978c4; outline-offset: 2px; }
+.note { color: var(--muted); font-size: .85rem; margin-top: 1rem; }
+[hidden] { display: none !important; }
+@media (max-width: 32rem) {
+  .app { margin: 1.25rem auto; }
+  .top { align-items: flex-start; flex-direction: column; }
+  .modes { justify-content: flex-start; }
+  .message { max-width: 92%; }
+}

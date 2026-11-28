@@ -1,0 +1,51 @@
+// Default: bundled catalog retrieval and mock replies. No keys, no AI Search instance.
+// Live: `wrangler deploy --env live` after the setup in README.md. Bindings, vars, assets,
+// and migrations are repeated under env.live because environments do not inherit them.
+{
+  "name": "tackle-shop-rag",
+  "main": "worker/src/index.mjs",
+  "compatibility_date": "2026-07-28",
+  "assets": {
+    "directory": "./worker/public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "CONVERSATIONS", "class_name": "Conversation" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Conversation"] }],
+  "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "2026112801", "simple": { "limit": 30, "period": 60 } }],
+  "vars": {
+    "CHAT_PROVIDER": "mock",
+    "KNOWLEDGE_SOURCE": "fixture",
+    "CONVERSATION_TTL_HOURS": "24",
+    "MOCK_FAIL_FIRST_ATTEMPT": "false"
+  },
+  "env": {
+    "live": {
+      "assets": {
+        "directory": "./worker/public",
+        "binding": "ASSETS",
+        "run_worker_first": ["/api/*"]
+      },
+      "durable_objects": {
+        "bindings": [{ "name": "CONVERSATIONS", "class_name": "Conversation" }]
+      },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Conversation"] }],
+      "ai_search": [{ "binding": "SUPPORT_SEARCH", "instance_name": "tackle-shop-catalog", "remote": true }],
+      // Per-location limit of 10 chat requests per minute per client IP. The access code
+      // secret remains required because this limiter is approximate.
+      "ratelimits": [{ "name": "RATE_LIMITER", "namespace_id": "2026112802", "simple": { "limit": 10, "period": 60 } }],
+      // Set CHAT_PROVIDER to openai or deepseek and CHAT_MODEL to an exact model ID here,
+      // or pass --var CHAT_PROVIDER:... --var CHAT_MODEL:... to wrangler deploy.
+      // Secrets: OPENAI_API_KEY or DEEPSEEK_API_KEY, and CHAT_ACCESS_CODE.
+      "vars": {
+        "CHAT_PROVIDER": "openai",
+        "CHAT_MODEL": "",
+        "KNOWLEDGE_SOURCE": "ai-search",
+        "CONVERSATION_TTL_HOURS": "24",
+        "MOCK_FAIL_FIRST_ATTEMPT": "false"
+      }
+    }
+  }
+}

@@ -31,6 +31,8 @@ const liveProviders = {
   },
 };
 
+// Used by the Node demo (server.mjs) and the Worker. complete(messages, options) accepts
+// { responseFormat: 'json' } to request a JSON object; without it the request is unchanged.
 export function selectProvider(env = process.env, fetchReply = fetch) {
   const name = env.CHAT_PROVIDER || 'mock';
   if (name === 'mock') return { name, complete: mockReply };
@@ -42,12 +44,13 @@ export function selectProvider(env = process.env, fetchReply = fetch) {
 
   return {
     name,
-    async complete(messages) {
+    async complete(messages, { responseFormat } = {}) {
+      const format = responseFormat === 'json' ? { response_format: { type: 'json_object' } } : {};
       try {
         const response = await fetchReply(provider.url, {
           method: 'POST',
           headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model, messages, ...provider.options }),
+          body: JSON.stringify({ model, messages, ...provider.options, ...format }),
           signal: AbortSignal.timeout(20_000),
         });
         if (response.status === 429 || response.status >= 500) {

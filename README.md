@@ -1,118 +1,132 @@
-# How I work with AI on a chatbot feature
+# Cloudflare RAG chatbot boilerplate
 
-This fictional support chatbot is a runnable starter and a portfolio sample
-of how I work with Context Docs, ProbeStep, Agents Collab, and ProcLease.
-**The LiveChatAI integration on my CV is a separate project.** This starter
-uses invented support data and defaults to a deterministic mock.
+A single Cloudflare Worker that answers questions from an approved document
+set and cites its sources. It runs with Durable Object conversations,
+Cloudflare AI Search retrieval, and OpenAI or DeepSeek Chat Completions. The
+sample domain is **Lantern Cove Tackle**, a fictional fishing tackle shop with
+an invented catalog. The default mode needs no keys. It retrieves from the
+bundled catalog and writes deterministic mock replies.
 
-I use AI for implementation and review. I keep responsibility for what the
-code must guarantee, which checks can prove it, and whether to ship. My global
-`~/.codex/AGENTS.md` contains one bullet about keeping scratch files, backups,
-and private artifacts in the right places. Project conventions live with the
-project. The task carries its own scope and acceptance criteria.
-
-## Try the finished chatbot
-
-Use Node.js 24. The demo has no package dependencies.
-
-```sh
-node --test
-CHAT_PROVIDER=mock node server.mjs
-```
-
-Open `http://127.0.0.1:4180/`. Click **How do I export a project?** and then
-send **What if it’s empty?** The mock deliberately fails the first contextual
-follow-up. Click **Retry**. The answer should say the CSV contains column
-headers and no data rows, with one copy of your follow-up in the transcript.
-Start a **New chat** and ask the follow-up by itself. The mock should ask
-which feature you mean.
-
-The starter is tagged `demo-start` and the checked result `demo-finished`.
-Use `git diff demo-start..demo-finished` to see the change.
-[Walkthrough results](docs/walkthrough-result.md)
+**Looking for the four-skill guide?** It is in
+[How I work with AI on a chatbot feature](docs/workflow-guide.md).
+**The LiveChatAI integration on my CV is a separate project.**
 
 ## The four-skill walkthrough
 
-### 1. Ground the task with Context Docs
+This repository started as a walkthrough of Context Docs, ProbeStep, Agents
+Collab, and ProcLease on a small Node.js support chatbot. The
+[full guide](docs/workflow-guide.md) and its
+[results](docs/walkthrough-result.md) are preserved. The tags `demo-start` and
+`demo-finished` still mark the two snapshots. The Node demo still runs with
+`node server.mjs`.
 
-Read [project context](docs/project-context.md) at `demo-start`. I want the next
-session to know the user-visible contract and how to check it. A follow-up
-should use earlier turns. A recoverable failure should show a retry action.
-A successful retry should add one answer to one visible user turn. A new
-chat should have its own context.
-[Context Docs](https://context-docs.com/)
+## Run it locally
 
-### 2. Check the conversation assumption with ProbeStep
-
-Compare the same follow-up with and without the earlier export exchange. I
-use the mock's successful attempt for both calls so the simulated failure
-doesn't obscure the history check. The bare follow-up asks for clarification.
-With both earlier messages it answers the export question. This tells me
-where conversation state belongs. The app will own the transcript and send
-the relevant messages on each turn. [ProbeStep](https://probestep.com/) ·
-[DeepSeek multi-turn guide](https://api-docs.deepseek.com/guides/multi_round_chat/)
-
-### 3. Delegate implementation and review
-
-I assign the writer the chat state, client behavior, and regression tests.
-The user turn gets a stable ID. On retry, the app sends the same ID and text.
-The server attaches the user and assistant pair to the conversation only
-after a successful answer, and it returns the saved reply for repeats of a
-completed turn. I give a fresh reviewer the frozen changes and ask them to
-trace retries, duplicate sends, and new-chat isolation.
-
-The [sanitized Agents Collab profile](examples/agents-collab.profile.example.json)
-keeps the lead on `inherit` and the delegates on `auto`. Replace the synthetic
-model IDs with yours and choose a private records directory outside the repo.
-Use Agents Collab v0.2.0-preview.1 or a compatible newer release. The cross-file
-scope resolves to High for the implementation and review.
-[Agents Collab reasoning rules](https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.1/skills/agents-collab/references/configuration.md#opt-in-automatic-effort)
-
-### 4. Verify under a temporary preview
-
-Use an unused port and run this from the repository root.
+Use Node.js 24 for the tests and a pinned Wrangler for the Worker. The project
+has no npm dependencies.
 
 ```sh
-node --test &&
-proclease run --owner codex --task chatbot-follow-up --ttl 15m \
-  --url http://127.0.0.1:4180/ --wait-for-port 4180 --wait-timeout 30s \
-  -- env CHAT_PROVIDER=mock PORT=4180 node server.mjs
+npm install -g wrangler@4.113.0
+node --test
+wrangler dev
 ```
 
-Keep the job ID. Reachability is only the first check. Confirm the browser
-shows the mock provider, reproduce the failed follow-up, and check that retry
-leaves one copy of the question and one answer. Start a new chat and verify
-the context is separate. Stop the job by its ID and check that it is stopped
-and the loopback URL no longer responds.
+Open `http://localhost:8787/`. The header shows **Provider: Mock replies** and
+**Knowledge: Bundled catalog**. Try the two sample questions, then ask
+**What about something cheaper?** after the pier question. Each answer quotes
+the catalog and links to the cited Markdown files. **New chat** starts with no
+context, so the same follow-up gets a clarifying question. To see **Retry**,
+run `wrangler dev --var MOCK_FAIL_FIRST_ATTEMPT:true`. The first attempt of
+each in-scope message then fails once.
 
-```sh
-JOB_ID='replace-with-job-id'
-proclease stop "$JOB_ID"
-proclease list --all --json
-```
+To host this credential-free version on Cloudflare, run `wrangler deploy`
+from the same checkout. The command deploys the Worker, assets, and its
+Durable Object migration together.
 
-Record the decision, review outcome, browser behavior, cleanup, and next
-action back in Context Docs. [ProcLease](https://proclease.com/)
+## How a message is handled
 
-## Reuse it as a chatbot starter
+1. The Worker checks setup, the access code (live only), the rate limiter (if
+   bound), and the request size. Then it forwards the turn to the
+   conversation's Durable Object.
+2. The Durable Object classifies scope as `in_scope`, `off_topic`, or
+   `needs_clarification`. Refusals and clarifications are answered from
+   server-owned text with no search or model call.
+3. It retrieves up to 4 chunks with `SUPPORT_SEARCH.search()` (or the
+   fixture retriever) and keeps only chunks whose `item.key` is in the
+   catalog manifest. With no usable chunks, it returns the fallback.
+4. The model selects up to two exact quotes and returns their citation IDs.
+   The app verifies the quotes against the cited excerpts and renders links
+   from the catalog manifest. Unsupported text and citations trigger the
+   knowledge fallback.
+5. A successful turn is saved in one storage write. Retrying a turn ID reuses
+   the pending record. Repeating a completed turn returns the saved reply.
+   Exhausted turn IDs retain their terminal status.
 
-- Change the fictional support instructions and conversation rules in
-  `src/chat.mjs`.
-- Change the deterministic replies and optional provider setup in
-  `src/providers.mjs`.
-- Adapt the chat UI in `public/`. The server and HTTP routes are in
-  `server.mjs`.
+Details and acceptance checks are in the
+[support harness guide](docs/support-harness.md).
 
-The loopback server keeps conversations in memory. Restarting it clears them.
-Mock mode runs without credentials. For an optional live run, copy
-`.env.example` to `.env`. Set `CHAT_PROVIDER` to `openai` for a supported GPT
-model or `deepseek` for a supported DeepSeek model. Set `CHAT_MODEL` to the
-exact model ID accepted by that provider's Chat Completions endpoint. Export
-the matching key (`OPENAI_API_KEY` or `DEEPSEEK_API_KEY`) into the server
-process and start it with
-`node --env-file=.env server.mjs`. Provider keys remain in the server
-environment. A live run sends the conversation messages to the selected
-provider. The walkthrough uses mock replies, and the adapter tests check
-request formatting through stubbed HTTP responses.
-[OpenAI Chat reference](https://developers.openai.com/api/reference/resources/chat) ·
-[DeepSeek chatbot guide](https://api-docs.deepseek.com/guides/build_a_chatbot/)
+<a id="reuse-it-as-a-chatbot-starter"></a>
+
+## Deploy the live version
+
+The live environment (`env.live` in `wrangler.jsonc`) uses AI Search, a real
+provider, a required access code, and a rate-limit binding. Its config is
+committed without keys, account IDs, or a model.
+
+1. **Create the index.** In the Cloudflare dashboard, open **AI Search** and
+   create an instance named `tackle-shop-catalog`. Upload the six files from
+   `worker/public/catalog/` as items. Keep their file names, because each item
+   key must match a key in `worker/domain/catalog.mjs`. Wait until indexing
+   finishes, then search for `pier braid leader` in the dashboard and confirm
+   `fishing-line-guide.md` is returned. Adjust the match threshold under
+   [retrieval settings](https://developers.cloudflare.com/ai-search/configuration/retrieval/result-controls/)
+   if unrelated queries return chunks.
+   [Workers binding](https://developers.cloudflare.com/ai-search/api/migration/workers-binding/)
+2. **Choose the model.** Set `CHAT_PROVIDER` (`openai` or `deepseek`) and
+   `CHAT_MODEL` (the exact Chat Completions model ID) under `env.live.vars`,
+   or pass `--var CHAT_PROVIDER:deepseek --var CHAT_MODEL:<model-id>` to
+   `wrangler deploy`.
+3. **Add secrets.** Use a long random access code and share it only with
+   testers.
+
+   ```sh
+   wrangler secret put OPENAI_API_KEY --env live   # or DEEPSEEK_API_KEY
+   wrangler secret put CHAT_ACCESS_CODE --env live
+   ```
+
+4. **Deploy and check.** Run `wrangler deploy --env live`. Open the Worker
+   URL, enter the access code, and confirm the header shows the provider and
+   **Knowledge: AI Search**. Ask the pier question and then “What about
+   something cheaper?” Open a citation from each answer. If all answers return
+   the knowledge fallback, compare the indexed item keys with the manifest.
+
+If a binding, key, model, or access code is missing, the live app reports which
+setting is missing. For a local test against your real index, configure
+`.dev.vars.live` from [the example](.dev.vars.example) and run
+`wrangler dev --env live`. Its AI Search binding connects to your Cloudflare
+account while the Worker runs locally.
+
+## Adapt it to another domain
+
+- Replace `worker/domain/scope.mjs` with your assistant name, domain terms,
+  follow-up terms, refusal and fallback text, and sample prompts.
+- Replace the Markdown files in `worker/public/catalog/` and list them in
+  `worker/domain/catalog.mjs` with a title and same-origin path.
+- Upload the same files to your AI Search instance and rename
+  `instance_name` in `wrangler.jsonc`.
+
+The scope engine, retrieval adapter, and provider adapter contain no
+shop-specific rules. Update the domain tables in `tests/worker-rag.test.mjs`
+to match your documents.
+
+## Privacy and limits
+
+A conversation ID is a random bearer capability. Anyone with the ID can
+continue that chat, so don't put personal information in the sample. Each
+conversation is deleted by a Durable Object alarm after
+`CONVERSATION_TTL_HOURS` (default 24). A chat is limited to 30 messages and 4
+attempts per message. Requests are limited to 8 KB and messages to 1,000
+characters. The Worker limits new chats and messages per IP in each Cloudflare
+location. The demo allows 30 per minute and the live environment allows 10.
+Paid requests also require the access code. Live requests send the recent turns
+and retrieved excerpts to the selected provider.

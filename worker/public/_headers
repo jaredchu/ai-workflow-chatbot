@@ -1,0 +1,7 @@
+/*
+  X-Content-Type-Options: nosniff
+  Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+
+/catalog/*
+  Content-Type: text/plain; charset=utf-8

@@ -1,0 +1,157 @@
+import { domain } from '../domain/scope.mjs';
+import { appError, assertReady, errorResponse, json, limits, readSettings } from './config.mjs';
+import { Conversation } from './conversation.mjs';
+
+export { Conversation };
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const turnFields = new Set(['conversationId', 'turnId', 'text']);
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith('/api/')) {
+      return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found.', { status: 404 });
+    }
+    try {
+      return await route(request, env, url.pathname);
+    } catch (error) {
+      return errorResponse(error);
+    }
+  },
+};
+
+async function route(request, env, pathname) {
+  const settings = readSettings(env);
+  if (pathname === '/api/info') {
+    allow(request, 'GET');
+    return json(200, {
+      provider: settings.provider,
+      knowledge: settings.knowledge,
+      accessRequired: settings.accessRequired,
+      ready: settings.issues.length === 0,
+      issues: settings.issues,
+      assistant: { name: domain.name, tagline: domain.tagline },
+      samplePrompts: domain.samplePrompts,
+      maxTextChars: limits.maxTextChars,
+    });
+  }
+  if (pathname === '/api/conversations') {
+    allow(request, 'POST');
+    await guard(request, env, settings);
+    const conversationId = crypto.randomUUID();
+    const response = await callConversation(env, conversationId, '/init', { ttlMs: settings.ttlMs });
+    if (!response.ok) return response;
+    return json(201, { conversationId });
+  }
+  if (pathname === '/api/chat') {
+    allow(request, 'POST');
+    await guard(request, env, settings);
+    const { conversationId, turnId, text } = validateTurn(await readJson(request));
+    return callConversation(env, conversationId, '/turn', { turnId, text });
+  }
+  throw appError(404, 'not_found', 'Not found.');
+}
+
+function allow(request, method) {
+  if (request.method !== method) throw appError(405, 'method_not_allowed', `Use ${method} for this route.`);
+}
+
+// Setup, access, and rate checks run before any storage, search, or model work.
+async function guard(request, env, settings) {
+  assertReady(settings);
+  if (settings.accessRequired && !(await sameSecret(request.headers.get('x-access-code') ?? '', env.CHAT_ACCESS_CODE))) {
+    throw appError(401, 'access_required', 'Enter the access code for this live demo.');
+  }
+  if (env.RATE_LIMITER) {
+    let outcome;
+    try {
+      outcome = await env.RATE_LIMITER.limit({ key: request.headers.get('cf-connecting-ip') ?? 'unknown' });
+    } catch {
+      throw appError(503, 'rate_limiter_unavailable', 'The chat is temporarily unavailable. Retry this message.', { retryable: true });
+    }
+    if (!outcome?.success) throw appError(429, 'rate_limited', 'Too many messages. Wait a minute and retry.', { retryable: true });
+  }
+}
+
+async function sameSecret(supplied, expected) {
+  const encoder = new TextEncoder();
+  const [a, b] = await Promise.all([supplied, String(expected)].map(value => crypto.subtle.digest('SHA-256', encoder.encode(value))));
+  const left = new Uint8Array(a);
+  const right = new Uint8Array(b);
+  let difference = 0;
+  for (let index = 0; index < left.length; index += 1) difference |= left[index] ^ right[index];
+  return difference === 0;
+}
+
+async function readJson(request) {
+  if (!request.headers.get('content-type')?.startsWith('application/json')) {
+    throw appError(415, 'unsupported_media_type', 'Send an application/json request.');
+  }
+  const declared = Number(request.headers.get('content-length'));
+  if (declared > limits.maxBodyBytes) throw appError(413, 'too_large', 'The request is too large.');
+  const parts = [];
+  let size = 0;
+  if (request.body) {
+    const reader = request.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limits.maxBodyBytes) {
+        await reader.cancel().catch(() => {});
+        throw appError(413, 'too_large', 'The request is too large.');
+      }
+      parts.push(value);
+    }
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const part of parts) {
+    bytes.set(part, offset);
+    offset += part.byteLength;
+  }
+  try {
+    const body = JSON.parse(new TextDecoder().decode(bytes));
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('not an object');
+    return body;
+  } catch {
+    throw appError(400, 'invalid_json', 'Send a valid JSON object.');
+  }
+}
+
+function validateTurn(body) {
+  if (Object.keys(body).some(key => !turnFields.has(key))) {
+    throw appError(400, 'invalid_request', 'Send only conversationId, turnId, and text.');
+  }
+  const { conversationId, turnId, text } = body;
+  if (typeof conversationId !== 'string' || !uuid.test(conversationId)) {
+    throw appError(400, 'invalid_request', 'Send a valid conversationId. Start a new chat.');
+  }
+  if (typeof turnId !== 'string' || !uuid.test(turnId)) throw appError(400, 'invalid_request', 'Send a valid turnId.');
+  if (typeof text !== 'string' || !text.trim() || text.length > limits.maxTextChars) {
+    throw appError(400, 'invalid_request', `Enter a message of 1 to ${limits.maxTextChars} characters.`);
+  }
+  return { conversationId: conversationId.toLowerCase(), turnId: turnId.toLowerCase(), text: text.trim() };
+}
+
+async function callConversation(env, conversationId, path, payload) {
+  let response;
+  try {
+    const stub = env.CONVERSATIONS.get(env.CONVERSATIONS.idFromName(conversationId));
+    response = await stub.fetch(`https://conversation${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw appError(503, 'storage_unavailable', 'Conversation storage is temporarily unavailable. Retry this message.', { retryable: true });
+  }
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    throw appError(502, 'storage_unavailable', 'Conversation storage returned an unreadable reply. Retry this message.', { retryable: true });
+  }
+  return json(response.status, body);
+}

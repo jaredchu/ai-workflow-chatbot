@@ -1,9 +1,15 @@
-# Chatbot demo instructions
+# Chatbot instructions
 
-Read [the guide](README.md) and [the project context](docs/project-context.md).
-Use Node.js built-ins and fictional support data. Keep the mock as the default
-and run `node --test`. Keep credentials, active profiles, raw receipts, and
-transcripts outside Git.
+Read [the README](README.md) and [the project context](docs/project-context.md).
+The main app is the Cloudflare Worker in `worker/` (`wrangler.jsonc`). The
+original Node demo (`server.mjs`, `src/`, `public/`) is a historical demo.
+Keep its behavior unchanged.
+
+Use Node.js and Workers built-ins and fictional sample data, with no npm
+dependencies. Keep the mock and the bundled catalog as the default, and run
+`node --test`. Keep credentials, account IDs, local `.dev.vars` files, active profiles,
+raw receipts, and transcripts outside Git. Domain-specific rules belong in
+`worker/domain/`, not in the scope, retrieval, or provider code.
 
 ## Context maintenance
 

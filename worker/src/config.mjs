@@ -1,0 +1,86 @@
+import { ChatError } from '../../src/errors.mjs';
+
+export const limits = Object.freeze({
+  maxBodyBytes: 8_192,
+  maxTextChars: 1_000,
+  maxTurns: 30,
+  maxAttempts: 4,
+  maxHistoryMessages: 12,
+  promptHistoryMessages: 6,
+  searchHistoryMessages: 4,
+  maxResults: 4,
+  maxChunkChars: 1_200,
+  maxEvidenceChars: 4_000,
+  maxAnswerChars: 1_500,
+});
+
+const providers = { openai: 'OPENAI_API_KEY', deepseek: 'DEEPSEEK_API_KEY' };
+
+// Reads modes from Worker vars and lists missing setup by name only. Secret values are
+// never echoed. Live modes never fall back to the mock or the fixture.
+export function readSettings(env) {
+  const provider = env.CHAT_PROVIDER || 'mock';
+  const knowledge = env.KNOWLEDGE_SOURCE || 'fixture';
+  const issues = [];
+  if (provider !== 'mock' && !Object.hasOwn(providers, provider)) {
+    issues.push('CHAT_PROVIDER must be mock, openai, or deepseek.');
+  } else if (provider !== 'mock') {
+    if (!env[providers[provider]]) issues.push(`Set the ${providers[provider]} secret.`);
+    if (!env.CHAT_MODEL) issues.push(`Set CHAT_MODEL to the exact ${provider} Chat Completions model ID.`);
+  }
+  if (knowledge !== 'fixture' && knowledge !== 'ai-search') {
+    issues.push('KNOWLEDGE_SOURCE must be fixture or ai-search.');
+  } else if (knowledge === 'ai-search' && typeof env.SUPPORT_SEARCH?.search !== 'function') {
+    issues.push('Add the SUPPORT_SEARCH AI Search binding.');
+  } else if (knowledge === 'fixture' && typeof env.ASSETS?.fetch !== 'function') {
+    issues.push('Add the ASSETS binding for the fixture catalog.');
+  }
+  const accessRequired = provider !== 'mock' || knowledge !== 'fixture';
+  if (accessRequired && !env.CHAT_ACCESS_CODE) issues.push('Set the CHAT_ACCESS_CODE secret before enabling paid calls.');
+  if (!env.CONVERSATIONS) issues.push('Add the CONVERSATIONS Durable Object binding.');
+
+  const hours = Number(env.CONVERSATION_TTL_HOURS);
+  const ttlHours = Number.isFinite(hours) && hours > 0 ? Math.min(hours, 720) : 24;
+  return {
+    provider,
+    knowledge,
+    accessRequired,
+    issues,
+    ttlMs: Math.round(ttlHours * 3_600_000),
+    mockFailFirstAttempt: env.MOCK_FAIL_FIRST_ATTEMPT === 'true',
+  };
+}
+
+export function appError(status, code, message, { retryable = false } = {}) {
+  return Object.assign(new ChatError(status, message, { retryable }), { code });
+}
+
+export function assertReady(settings) {
+  if (settings.issues.length) {
+    throw appError(503, 'setup_required', `Live setup is incomplete. ${settings.issues.join(' ')}`);
+  }
+}
+
+const securityHeaders = {
+  'Content-Type': 'application/json; charset=utf-8',
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+};
+
+export function json(status, body) {
+  return new Response(JSON.stringify(body), { status, headers: securityHeaders });
+}
+
+function defaultCode(status) {
+  if (status === 429) return 'rate_limited';
+  if (status >= 500) return 'upstream_error';
+  return 'request_error';
+}
+
+export function errorResponse(error) {
+  if (error instanceof ChatError) {
+    return json(error.status, { error: error.message, code: error.code ?? defaultCode(error.status), retryable: error.retryable });
+  }
+  return json(500, { error: 'The chat could not process this request.', code: 'internal_error', retryable: false });
+}
