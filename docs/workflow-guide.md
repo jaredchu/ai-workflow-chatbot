@@ -16,8 +16,8 @@ project. The task carries its own scope and acceptance criteria.
 ## Try the live storefront
 
 Open [Lantern Cove Tackle](https://lanterncove.jaredchu.com/),
-choose **Ask the guide**, and complete Turnstile if prompted. Use Enter to
-send each message and Shift+Enter for a new line.
+choose **Ask the guide**, and use Enter to send each message. Use Shift+Enter
+for a new line.
 
 1. Ask **How much does standard shipping cost in the contiguous United States?**
    The guide should cite the shipping page and quote the $6.95 sample rate.
@@ -28,6 +28,31 @@ send each message and Shift+Enter for a new line.
 4. Ask **Count from 1 to 1000.** The guide should decline the request.
 
 The product catalog and shop policies are fictional. The demo ends at the cart.
+
+### See both AI Search indexes in one answer
+
+Start a new chat and ask **I’m new to bank fishing. What gear should I get?**
+The guide asks what you’re targeting and whether you’ll fish open water,
+around grass, or along a tight creek. Reply **Pond bass around grass, budget
+$80.** In the live DeepSeek Flash check, the guide recommended the **Bank
+Bass Spinning Kit (LC-BASS-01)** at **$64.00** and cited both sources.
+
+- **Custom Markdown (`CUSTOM_SEARCH`).** The `tackle-shop-expanded` index
+  supplied the buying advice. The kit suits casting light plastics around
+  pond grass edges. The chat shows the playbook’s title as a citation.
+  [Bank Fishing Buying Playbook](buying-playbooks/bank-fishing.md)
+- **Native website (`SUPPORT_SEARCH`).** The `lanterncove-website` index
+  supplied the published sample price from the product page. The chat links
+  to that page so the shopper can open it and check the details.
+  [Bank Bass Spinning Kit](https://lanterncove.jaredchu.com/products/bank-bass-spinning-kit/)
+
+The Worker asks its clarifying question before calling either index or the
+model. It uses the follow-up to select the catalog SKU and approved playbook,
+searches both bindings, and pairs a recommendation excerpt with the price
+from the product page before sending them to DeepSeek. The Worker checks the
+draft and can use the cited wording when the draft fails verification.
+[Conversation code](../worker/src/conversation.mjs) ·
+[Live verification](project-context.md#off-site-markdown)
 
 ## How I built and verified the storefront
 
@@ -54,9 +79,13 @@ The product catalog and shop policies are fictional. The demo ends at the cart.
    submission, citations, confirmation before the cart changed, and the
    counting refusal, then stopped the previews. After deploying, I fetched
    the 18 catalog pages and five shop pages from the public site, verified all
-   23 were indexed, and checked that Turnstile and both usage limits were
-   active. [Hosted verification](project-context.md#hosted-verification) ·
-   [Storefront sync script](../scripts/sync-store-search.mjs)
+   23 were indexed, and checked Turnstile and both usage limits for that
+   release. For the buying playbooks, I ran the consultations in a temporary
+   Worker preview with the mock answer provider and both real indexes. I
+   stopped the preview and repeated the checks with DeepSeek Flash on the
+   live shop.
+   [Hosted verification](project-context.md#hosted-verification) ·
+   [Earlier storefront sync script](../scripts/sync-store-search.mjs)
 
 <a id="try-the-finished-chatbot"></a>
 
