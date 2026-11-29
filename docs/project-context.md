@@ -99,9 +99,10 @@ through a shipping detour and a rod-fit follow-up, surfaced the surf lure
 gap, and applied the whole-setup price to a full-outfit request.
 
 The [catalog expansion first batch](tickets/expand-storefront-catalog.md#first-batch)
-has 30 products in the local storefront. The preview verified the new product
-pages and fit-and-budget recommendations. Native website indexing and six
-additional products remain open.
+is deployed with 30 products. Native website AI Search returned all 12 new
+product pages. The public chat verified component fit and the entry and
+premium outfits across bank, pier, and surf. Six more products remain to reach
+the ticket's planning target.
 
 ### Open tickets
 

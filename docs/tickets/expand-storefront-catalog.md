@@ -1,10 +1,10 @@
 # Expand the Lantern Cove catalog and price range
 
-**Status** First batch verified locally · **Requested by** Project owner
+**Status** First batch deployed and verified · **Requested by** Project owner
 
 ## Original catalog
 
-The fictional catalog has 18 products from $7.50 to $149. It includes three
+The fictional catalog had 18 products from $7.50 to $149. It included three
 starter kits, four rods and reels, four line and tackle products, three
 storage products, three lures, and one tool. Several buying paths offer just
 one complete outfit even when shoppers have different skills, gear, or
@@ -59,8 +59,28 @@ and spoon fit checks, and a full-outfit request below the entry price.
 The tests also exercised website and playbook search doubles.
 [Worker tests](../../tests/worker-rag.test.mjs)
 
+## Production verification
+
+On 2026-11-29, the first batch deployed as Worker version
+`44af928e-c605-42a7-b07a-5f343825f7fb` with 100% of production traffic.
+All 12 product pages returned HTTP 200 and were listed in the public
+sitemap. Each reached completed status in `lanterncove-website`. An AI
+Search query for every product returned its canonical URL and current price.
+The three revised buying playbooks were also indexed in the custom
+Markdown instance.
+[Deployed source `d121d8e`](https://github.com/jaredchu/ai-workflow-chatbot/commit/d121d8e80ec02725fbd1aafac75e1950afc4b571)
+
+- The $4.75 standalone #4 pier hook pack was recommended for small bait
+  pieces. The follow-up resolved the bait-size question.
+- The $14 surf spoon fit a 1/2–2 oz lure rating at its published 1 oz
+  weight. The bot ruled it out when the shopper reported 2 1/4 oz with
+  added hardware.
+- Entry and premium consultations cited the $39 and $129 bank outfits,
+  the $72 and $169 pier outfits, and the $95 and $205 surf outfits.
+  All six also cited the corresponding buying playbook. A full bank
+  outfit under $20 still returned a budget fallback.
+
 ## Remaining work
 
-After deployment, verify retrieval of all 12 new pages in native website
-AI Search and repeat the live consultations. Plan the remaining six
-products against gaps that the consultation checks uncover.
+Plan six more products to reach the 36-SKU target. Use the consultation
+paths to identify gaps in the current assortment.
