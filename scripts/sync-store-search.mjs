@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { products } from '../worker/public/store/catalog.mjs';
 import { shopPages } from '../worker/public/store/shop-pages.mjs';
-import { shopPageMarkdown } from '../worker/domain/store.mjs';
+import { shopPageMarkdown, shopProductMarkdown } from '../worker/domain/store.mjs';
 
 const args = process.argv.slice(2);
 const site = new URL(args[0] ?? 'http://127.0.0.1:8787/');
@@ -54,18 +54,7 @@ async function productDocument(product) {
       !Array.isArray(data.additionalProperty)) {
     throw new Error('Invalid product data on ' + product.path);
   }
-  const facts = data.additionalProperty.map(property => {
-    if (typeof property.name !== 'string' || typeof property.value !== 'string') throw new Error('Invalid product detail on ' + product.path);
-    return '- ' + property.name + ': ' + property.value;
-  });
-  return {
-    key: 'shop-' + product.slug + '.md',
-    text: ['# ' + data.name, '## Overview', data.name + ' costs $' + data.offers.price + '.',
-      data.description, 'SKU: ' + data.sku,
-      data.offers.availability.endsWith('/InStock') ? 'Availability: In stock.' : 'Availability: Out of stock.',
-      '## Specifications', ...facts,
-      '## Source', 'Product page: ' + href].join('\n') + '\n',
-  };
+  return { key: 'shop-' + product.slug + '.md', text: shopProductMarkdown(data, href) };
 }
 
 async function policyDocument(page) {

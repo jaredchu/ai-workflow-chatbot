@@ -14,8 +14,8 @@ import {
 import { reserveUpstreamBudget } from './abuse.mjs';
 import { domain } from '../domain/scope.mjs';
 import {
-  STATUS, buildAnswerMessages, buildCasualMessages, buildDraftCheck, buyingQuotePair, candidateQuotes, distinctQuotePair, draftIsSupported,
-  fallback, mockAnswer, verifyAnswer, verifyCasualReply, verifyStoreReply,
+  STATUS, buildAnswerMessages, buildCasualMessages, buildDraftCheck, buyingFallbackEvidence, buyingQuotePair, candidateQuotes,
+  distinctQuotePair, draftIsSupported, fallback, hasBuyingDetails, mentionsPrice, mockAnswer, verifyAnswer, verifyCasualReply, verifyStoreReply,
 } from './answer.mjs';
 import { appError, assertReady, errorResponse, json, limits, readSettings } from './config.mjs';
 import { createFixtureSearch, retrieve, searchMessages } from './retrieval.mjs';
@@ -315,8 +315,8 @@ export class Conversation {
         });
       }
       if (buying) nextShopper = { ...nextShopper, intake: null };
-      const buyingPair = buying?.document && buyingQuotePair(evidence, buying.product, buying.document.key);
-      if (buying?.document && !buyingPair) evidence = evidence.filter(entry => entry.key !== buying.document.key);
+      const buyingPair = buying?.document && buyingQuotePair(evidence, buying.product, buying.document.key, this.catalog);
+      if (buying?.document && !buyingPair) evidence = buyingFallbackEvidence(evidence, buying.document.key);
       if (!evidence.length) return await this.commit(commitState, turnId, text, fallback(this.domain, 'no_evidence'), true, nextShopper);
       const keys = comparison ? discovery.products.map(item => sources.find(entry => entry.sku === item.sku)?.key)
         : discovery?.kind === 'category' ? [...new Set(evidence.map(entry => entry.key))].slice(0, 2) : [];
@@ -330,7 +330,10 @@ export class Conversation {
         : await this.generate(settings, { messages, evidence, quotes, history: answerState.history, text: shopperQuestion, attempts });
       const verify = answer => verifyStoreReply(answer, quotes, evidence, citationCatalog, this.domain, {
         ...limits,
-        checkDraft: (reply, excerpts) => this.checkDraft(text, reply, excerpts, attempts),
+        checkDraft: (reply, excerpts) => {
+          if (buying?.document && (buyingPair ? !hasBuyingDetails(reply, buying.product) : mentionsPrice(reply))) return false;
+          return this.checkDraft(text, reply, excerpts, attempts);
+        },
       });
       let result = quotes ? await verify(raw)
         : verifyAnswer(raw, evidence, citationCatalog, this.domain, limits);

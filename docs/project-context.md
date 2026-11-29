@@ -109,6 +109,10 @@ is deployed and verified. The public chat cited separate pages for shipping
 and returns and for the Tideglass reel and shipping. The Alaska follow-up
 used the Shipping citation after both answers.
 
+The [upload-only buying citations ticket](tickets/preserve-upload-only-buying-citations.md)
+is implemented and verified locally. Both catalog formats retain the product
+and playbook citations for a verified price. Deployment is pending.
+
 ### Open tickets
 
 Opus and Astra reviewed the storefront and Worker at [revision `032cc38`](https://github.com/jaredchu/ai-workflow-chatbot/commit/032cc3801e606cf6e52397b329c8143211d6f744).

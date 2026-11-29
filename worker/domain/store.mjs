@@ -63,6 +63,19 @@ export function shopPageMarkdown(page) {
   ].join('\n');
 }
 
+export function shopProductMarkdown(data, href) {
+  const facts = data.additionalProperty.map(property => {
+    if (typeof property.name !== 'string' || typeof property.value !== 'string') {
+      throw new Error('Invalid product detail on ' + new URL(href).pathname);
+    }
+    return '- ' + property.name + ': ' + property.value;
+  });
+  return ['# ' + data.name, '## Overview', data.name + ' costs $' + data.offers.price + '.',
+    data.description, 'SKU: ' + data.sku,
+    data.offers.availability.endsWith('/InStock') ? 'Availability: In stock.' : 'Availability: Out of stock.',
+    '## Specifications', ...facts, '## Source', 'Product page: ' + href].join('\n') + '\n';
+}
+
 const policyQuestions = [
   ['privacy', /^cookies?[?.!]*$|\b(?:privacy|personal data|personal information|browser cookies?|use cookies?|cookies? on (?:this|the) site|chat history|delete (?:my )?(?:chat|data)|stor(?:e|ed|es|ing) (?:my )?(?:chats?|messages?))\b/i],
   ['returns', /\b(?:return policy|returns?|refunds?|exchanges?|warranty|damaged (?:item|order))\b/i],
@@ -249,19 +262,30 @@ export function productAttributeReply(attribute, product, evidence, manifest) {
   };
 }
 
+export function productPriceFromLine(product, text) {
+  const line = text.trim().replace(/^[-*]\s+/, '').replace(/^the\s+/i, '');
+  const costPrefix = product.name.toLowerCase() + ' costs ';
+  const value = line.toLowerCase().startsWith(costPrefix) ? line.slice(costPrefix.length) : line;
+  return /^(?:price\s*:?\s*)?(\$\d[\d,]*\.\d{2})\.?$/i.exec(value)?.[1];
+}
+
+export function sentences(text) {
+  return text.split('\n')
+    .filter(line => !line.trimStart().startsWith('#'))
+    .flatMap(line => line.replace(/^\s*[-*]\s+/, '').trim().split(/(?<=[.!?])\s+(?=[A-Z0-9$])/))
+    .map(sentence => sentence.trim())
+    .filter(Boolean);
+}
+
 export function verifiedProductPrice(product, evidence, manifest) {
   const price = priceText(product.price);
   const document = manifest.find(entry => entry.sku === product.sku);
   if (!document) return;
   const prices = new Set();
-  const costPrefix = product.name.toLowerCase() + ' costs ';
   for (const item of evidence.filter(item => item.key === document.key)) {
-    for (const raw of item.text.split('\n')) {
-      const line = raw.trim().replace(/^[-*]\s+/, '');
-      const priceLine = line.replace(/^the\s+/i, '');
-      const value = priceLine.toLowerCase().startsWith(costPrefix) ? priceLine.slice(costPrefix.length) : priceLine;
-      const match = /^(?:price\s*:?\s*)?(\$\d[\d,]*\.\d{2})\.?$/i.exec(value);
-      if (match) prices.add(match[1]);
+    for (const line of sentences(item.text)) {
+      const found = productPriceFromLine(product, line);
+      if (found) prices.add(found);
     }
   }
   if (prices.size !== 1 || !prices.has(price)) return;

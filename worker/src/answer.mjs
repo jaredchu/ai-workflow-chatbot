@@ -1,5 +1,6 @@
 import { ChatError } from '../../src/errors.mjs';
-import { citedProductsMatch, mentionsCartChange } from '../domain/store.mjs';
+import { citedProductsMatch, mentionsCartChange, productPriceFromLine, sentences, verifiedProductPrice } from '../domain/store.mjs';
+import { priceText } from '../public/store/catalog.mjs';
 import { queryWeights, score } from './retrieval.mjs';
 import { tokenize } from './text.mjs';
 
@@ -180,14 +181,30 @@ export function distinctQuotePair(evidence, keys, messages, domain) {
 
 // Pair the selected product’s website price with its buying advice. The
 // filename and SKU must both match; another product's advice cannot be cited.
-export function buyingQuotePair(evidence, product, playbookKey) {
-  const website = evidence.find(entry => entry.key === `shop-${product.slug}.md`);
-  const playbook = evidence.find(entry => entry.key === playbookKey);
-  if (!website || !playbook) return;
-  const [websiteQuotes, playbookQuotes] = [website, playbook].map(entry => candidateQuotes([entry]));
-  const price = websiteQuotes.find(quote => /^\$\d[\d,]*\.\d{2}$/.test(quote.text));
-  const advice = playbookQuotes.find(quote => quote.text.includes(`(${product.sku})`));
+export function buyingQuotePair(evidence, product, playbookKey, catalog) {
+  const verified = verifiedProductPrice(product, evidence, catalog);
+  if (!verified) return;
+  const price = candidateQuotes(evidence.filter(entry => entry.key === verified.document.key))
+    .find(quote => productPriceFromLine(product, quote.text) === verified.price);
+  const advice = candidateQuotes(evidence.filter(entry => entry.key === playbookKey))
+    .find(quote => quote.text.includes(`${product.name} (${product.sku})`));
   if (price && advice) return [{ ...advice, id: 'Q1' }, { ...price, id: 'Q2' }];
+}
+
+export function mentionsPrice(text) {
+  return /[$€£¥]|\b(?:usd|dollars?|cents?|bucks?|price[ds]?|pricing|costs?|costing|retails?|fees?)\b|^\s*[\d,]+\.\d{2}\s*$/im.test(text);
+}
+
+export function buyingFallbackEvidence(evidence, playbookKey) {
+  return evidence.filter(entry => entry.key !== playbookKey)
+    .map(entry => ({ ...entry, text: sentences(entry.text).filter(line => !mentionsPrice(line)).join('\n') }))
+    .filter(entry => entry.text);
+}
+
+export function hasBuyingDetails(reply, product) {
+  const prices = reply.match(/\$\d[\d,]*\.\d{2}(?!\d)/g);
+  const skus = reply.match(/\b[A-Z0-9]+(?:-[A-Z0-9]+)+\b/g);
+  return reply.includes(product.name) && skus?.includes(product.sku) && prices?.includes(priceText(product.price));
 }
 
 function numbers(text) {
@@ -219,14 +236,6 @@ export async function verifyStoreReply(raw, quotes, evidence, catalog, domain, {
 export function fallback(domain, reason) {
   const reply = reason === 'unverified' ? domain.messages.unverified : domain.messages.fallback;
   return { status: STATUS.FALLBACK, reason, reply, sources: [] };
-}
-
-function sentences(text) {
-  return text.split('\n')
-    .filter(line => !line.trimStart().startsWith('#'))
-    .flatMap(line => line.replace(/^\s*[-*]\s+/, '').trim().split(/(?<=[.!?])\s+(?=[A-Z0-9$])/))
-    .map(sentence => sentence.trim())
-    .filter(Boolean);
 }
 
 // Deterministic stand-in for the model. It quotes the best-matching sentence from up to two
