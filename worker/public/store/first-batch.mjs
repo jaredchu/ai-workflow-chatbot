@@ -95,6 +95,7 @@ export const firstBatch = [
     summary: 'Six pyramid sinkers for replenishing a pier or surf bait rig.',
     description: 'Three weight options let you replenish a bottom rig for different current and wash. Choose the lightest sinker that holds bottom within your rod’s rating.',
     specs: [['Sinkers', 'Two each at 2 oz, 3 oz and 4 oz'], ['Shape', 'Pyramid'], ['Use', 'Pier and surf bottom rigs']],
+    sinkerWeights: [2, 3, 4],
     includes: 'Six pyramid sinkers. Hooks, bait, leaders and swivels are sold separately.',
     tip: 'Compare the entire rig weight against the rod rating before casting.',
   },

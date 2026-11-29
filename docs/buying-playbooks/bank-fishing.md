@@ -19,3 +19,11 @@ Jig Heads (LC-HEAD-19) are sized to fit the 3-inch bodies. The head weighs
 What are you targeting, and are you fishing open banks, grass edges, or a tight creek? A budget and the gear the shopper already owns help distinguish a full starter setup from a small tackle purchase. A rod-and-reel kit can already include line, while hooks, bait, or lures depend on the package and the intended rig. Check the catalog for what is included.
 
 General reference: [Take Me Fishing’s first fishing gear guide](https://www.takemefishing.org/how-to-fish/fishing-resources/everything-you-need-to-start-fishing/).
+
+## Refills for light outfits
+
+Alder Run Light Mono (LC-MONO-31) matches the 4 lb factory line on the
+Panfish Starter Kit and Backwater Creek Trout Kit. Check reel capacity
+using the line diameter. Creekbend Spinner Refill (LC-SPIN-32) replaces
+the trout kit’s 1/16 oz spinners. For another rod, check the marked lure
+range against the assembled spinner and any added hardware.

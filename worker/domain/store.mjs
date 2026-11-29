@@ -170,6 +170,12 @@ const aliases = {
   'LC-LEAD-28': ['surfline leader', '40 lb shock leader'],
   'LC-SINK-29': ['bottomhold sinkers'],
   'LC-SLEEVE-30': ['longhaul sleeve'],
+  'LC-MONO-31': ['alder run mono', '4 lb mono'],
+  'LC-SPIN-32': ['creekbend spinners', 'trout spinner refill'],
+  'LC-SINK-33': ['slackwater sinkers', 'light sinker refill'],
+  'LC-NET-34': ['rail reach net', 'pier drop net'],
+  'LC-RIG-35': ['washline rigs', 'surf single drop rigs'],
+  'LC-ROD-36': ['longstrand', 'longstrand surf rod'],
 };
 
 const searchable = text => text.toLowerCase().replace(/[^a-z0-9-]+/g, ' ').trim();

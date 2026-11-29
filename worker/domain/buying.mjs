@@ -1,5 +1,6 @@
 import { productBySku } from '../public/store/catalog.mjs';
 import { verifiedProductPrice } from './store.mjs';
+import { clearFitWeights, ounceRange, publishedOunces, readWeights, withinWeightRange } from './shopping-weights.mjs';
 
 const freshTargets = [
   ['bass', /\b(?:largemouth|smallmouth|bass)\b/i, 'LC-BASS-01'],
@@ -20,8 +21,8 @@ const purchaseResets = [
   /\bhelp me (?:pick|choose|buy) (?:a gift|something (?:else|for someone else))\b|\b(?:buying|shopping) for someone else\b/i,
 ];
 const recommendation = /\b(?:recommend(?:ation)?|what should i (?:buy|get|use)|which (?:one|setup|outfit|gear|kit|combo) should i (?:buy|get|choose)|help me (?:pick|choose|buy))\b/i;
-const componentNames = '(?:jig heads?|rod sleeves?|lures?|lines?|hooks?|reels?|rods?|pliers|leaders?|sinkers?)';
-const componentQualifiers = '(?:(?:a|an|some|the|freshwater|saltwater|spinning|fishing|soft plastic|circle|pyramid|shock|standalone|replacement|(?:size )?#?\\d{1,2}(?:/0)?) )*';
+const componentNames = '(?:jig heads?|rod sleeves?|lures?|spinners?|lines?|mono|monofilament|hooks?|reels?|rods?|pliers|leaders?|sinkers?|nets?|rigs?)';
+const componentQualifiers = '(?:(?:a|an|some|the|freshwater|saltwater|surf|bait|spinning|fishing|soft plastic|circle|pyramid|shock|standalone|replacement|pre[- ]tied|single[- ]drop|landing|drop|\\d{1,2}(?:-? ?lb|-pound)|\\d+(?:/\\d+|\\.\\d+)? ?oz|(?:size )?#?\\d{1,2}(?:/0)?) )*';
 const componentTerm = componentQualifiers + componentNames;
 const componentList = '(' + componentTerm + '(?: (?:or|and) ' + componentTerm + ')*)';
 const componentNoun = new RegExp('\\b' + componentNames + '\\b', 'gi');
@@ -36,11 +37,6 @@ const componentFollowUp = new RegExp('^(?:(?:what|how) about |and )?' + componen
 const fullOutfitRequest = /\b(?:(?:recommend|pick|choose|buy|need|want|looking for|get) (?:an? |the |some )?|(?:what|which) )(?:(?:starter|full|whole|complete|saltwater|entry[- ]level|premium|bank|pier|surf|bait|lure) )*(?:setup|outfit|kit|combo)\b|^(?:actually,? )?(?:a |the )?(?:full|whole|complete) (?:saltwater )?(?:setup|outfit)(?: instead)?[.?!]*$/i;
 const fitQuestion = /\b(?:compatib\w*|fit(?:s|ting)?|(?:work|use) with (?:my|this|that|the) (?:rod|reel)|(?:can|could) (?:my|this|that|the) rod cast)\b/i;
 const targetStatement = /\b(?:i(?:['’]m| am) targeting|i fish for|i want to catch)\b/i;
-const ounceAmount = '(\\d+(?: \\d+\\/\\d+|\\/\\d+|\\.\\d+)?)';
-const rating = new RegExp('(?<![\\d/.])\\b' + ounceAmount + '\\s*(?:[-–—]|to)\\s*' + ounceAmount + '\\s*(?:oz|ounces?)\\b', 'i');
-const rigTotal = new RegExp('\\b(?:total(?:s| is| weight is)?|(?:rig|lure) weighs)\\s+' + ounceAmount + '\\s*(?:oz|ounces?)\\b', 'gi');
-const shortWeight = new RegExp('^' + ounceAmount + '\\s*(?:oz|ounces?)[.!?]*$', 'i');
-const publishedWeight = new RegExp('^' + ounceAmount + '\\s*oz\\b', 'i');
 const hookSize = /(?:\b(?:hook size|size)\s+#?|(?:^|\s)#)(\d{1,2}(?:\/0)?)(?![\d/])/i;
 const shortHookSize = /^#?(\d{1,2}(?:\/0)?)(?: (?:(?:inline )?circle )?hooks?)?[.!?]*$/i;
 const entryTier = /\b(?:entry[- ]level|budget[- ]friendly|most affordable|cheaper|cheapest)\b/i;
@@ -54,18 +50,15 @@ const largeBait = /\b(?:large|big) (?:pieces(?: of [\w-]+)?|(?:cut )?(?:bait|shr
 const weightQuestion = 'What casting-weight range is marked on your rod, and what does the entire rig weigh with bait and sinker?';
 const noMatch = 'I couldn’t match a setup for those conditions within your budget. If you have a rod and reel already, reusing them is worth considering.';
 
-function ounces(text) {
-  if (!text.includes('/')) return Number(text);
-  const parts = text.split(' ').map(part => part.split('/').map(Number));
-  return parts.reduce((sum, [value, denominator = 1]) => sum + value / denominator, 0);
-}
+const itemAliases = { spinner: 'lure', mono: 'line', monofilament: 'line' };
 
 function requestedComponents(text, hasContext) {
   const matches = [...text.matchAll(componentRequest)].map(match => match.slice(1).find(Boolean));
   const followUp = hasContext && componentFollowUp.exec(text)?.[1];
   if (followUp) matches.push(followUp);
   const nouns = matches.flatMap(phrase => phrase.toLowerCase().match(componentNoun));
-  return [...new Set(nouns.map(word => word === 'pliers' ? word : word.replace(/s$/, '')))];
+  const items = nouns.map(word => word === 'pliers' ? word : word.replace(/s$/, ''));
+  return [...new Set(items.map(item => itemAliases[item] ?? item))];
 }
 
 function wantedBudget(text, awaitingDetails) {
@@ -76,12 +69,12 @@ function wantedBudget(text, awaitingDetails) {
   if (Number.isSafeInteger(cents)) return cents;
 }
 
-function ownedRig({ minimum, maximum, total }, pier) {
-  if (minimum === undefined || total === undefined) return { question: weightQuestion };
-  if (total < minimum || total > maximum) {
+function ownedRig({ castingRange, loadedWeight }, pier) {
+  if (!castingRange || loadedWeight === undefined) return { question: weightQuestion };
+  if (!withinWeightRange(loadedWeight, castingRange)) {
     return { reply: 'That total casting weight is outside your rod’s range. Adjust the rig weight or use a rod rated for the full setup.' };
   }
-  if (pier && total >= 1) return { sku: 'LC-RIG-02' };
+  if (pier && loadedWeight >= 1) return { sku: 'LC-RIG-02' };
   return { reply: 'That rig is within your rod’s casting-weight range. If it can reach your spot and hold bottom, your current outfit is a reasonable place to start.' };
 }
 
@@ -108,7 +101,7 @@ const profiles = {
     },
   },
   bank: {
-    setting: /\b(?:bank fishing|(?:from|on) (?:a |the )?(?:freshwater )?bank|freshwater (?:shore|pond)|(?:pond|lake|creek) bank|pond (?:bass )?fishing)\b/i,
+    setting: /\b(?:bank fishing|(?:from|on) (?:a |the )?(?:freshwater )?bank|freshwater (?:shore|pond)|(?:pond|lake|creek) bank|pond (?:bass )?fishing|creek trout|panfish starter kit)\b/i,
     title: 'Bank Fishing Buying Playbook',
     question: 'What are you targeting from the bank, and are you fishing open water, around grass, or along a tight creek?',
     choose(facts) {
@@ -144,14 +137,16 @@ export function updatePurchase(text, previous = {}, awaitingDetails = false) {
   const facts = fresh ? {} : switched && useSetting ? { budget: previous.budget, ...(previous.item && { item: previous.item }) } : { ...previous };
   const changedItem = Boolean(!fresh && (item && item !== previous.item || fullOutfit && previous.item));
   if (changedItem) {
-    delete facts.minimum;
-    delete facts.maximum;
-    delete facts.total;
+    clearFitWeights(facts);
     delete facts.hookSize;
     delete facts.hookOnly;
     delete facts.baitSize;
     delete facts.fit;
     delete facts.species;
+    delete facts.lineStrength;
+    delete facts.dropHeight;
+    delete facts.fishWeight;
+    delete facts.reelSize;
   }
   if (fullOutfit) delete facts.item;
   if (item) facts.item = item;
@@ -172,9 +167,7 @@ export function updatePurchase(text, previous = {}, awaitingDetails = false) {
     ? 'new' : owned ? 'owned' : undefined;
   if (outfit) {
     if (facts.outfit === 'owned' && outfit === 'new') {
-      delete facts.minimum;
-      delete facts.maximum;
-      delete facts.total;
+      clearFitWeights(facts);
     }
     facts.outfit = outfit;
   }
@@ -185,7 +178,11 @@ export function updatePurchase(text, previous = {}, awaitingDetails = false) {
     : /\baround grass\b/i.test(text) ? 'grass' : /\bcreek\b/i.test(text) ? 'creek' : /\bopen water\b/i.test(text) ? 'open' : undefined;
   const water = facts.setting === 'bank' ? bankWater : open && sheltered ? null : open ? 'open' : sheltered ? 'sheltered' : undefined;
   if (water !== undefined) {
-    if (facts.item && facts.water !== undefined && water !== facts.water) delete facts.total;
+    if (facts.item && facts.water !== undefined && water !== facts.water) {
+      delete facts.loadedWeight;
+      delete facts.lureWeight;
+      delete facts.sinkerWeight;
+    }
     facts.water = water;
   }
   const tier = premiumTier.test(text) ? 'premium' : entryTier.test(text) ? 'entry' : undefined;
@@ -197,30 +194,36 @@ export function updatePurchase(text, previous = {}, awaitingDetails = false) {
   const portable = facts.setting === 'bank' && /\b(?:backpack|packable|walk[- ]in|hik(?:e|ing) in|packed length)\b/i.test(text);
   if (portable && !facts.item) facts.portable = true;
 
-  const range = rating.exec(text);
-  const weight = [...text.matchAll(rigTotal)].at(-1) ?? (facts.item && awaitingDetails ? shortWeight.exec(text) : null);
-  const bounds = range?.slice(1).map(ounces);
-  if (range && /\bsinker(?:-weight| weight)? rating\b/i.test(text)) {
-    delete facts.minimum;
-    delete facts.maximum;
-  } else if (bounds?.every(Number.isFinite) && bounds[1] >= bounds[0] && bounds[1] > 0) {
-    [facts.minimum, facts.maximum] = bounds;
+  const mode = facts.item === 'lure' || !facts.item && (facts.method === 'lure' || facts.setting === 'bank') ? 'lure' : 'casting';
+  const measurements = readWeights(text, { mode, shortAnswer: Boolean(facts.item && awaitingDetails) });
+  if (measurements.sinkerWeight !== undefined && facts.sinkerWeight !== undefined
+      && measurements.sinkerWeight !== facts.sinkerWeight && !Object.hasOwn(measurements, 'loadedWeight')) {
+    delete facts.loadedWeight;
   }
-  const total = weight ? ounces(weight[1]) : undefined;
-  if (Number.isFinite(total) && total > 0) facts.total = total;
-  const size = facts.item === 'hook' && (hookSize.exec(text)?.[1] ?? (awaitingDetails ? shortHookSize.exec(text)?.[1] : undefined));
+  Object.assign(facts, measurements);
+  const hasMeasurement = Object.keys(measurements).length > 0;
+  const strength = facts.item === 'line' && /\b(\d{1,2})\s*-?\s*(?:lb|pounds?)\b/i.exec(text)?.[1];
+  if (strength) facts.lineStrength = Number(strength);
+  const height = facts.item === 'net' && /\b(\d+(?:\.\d+)?)\s*[- ]?\s*(?:ft|feet)\s+(?:of )?(?:drop|above (?:the )?water)\b/i.exec(text)?.[1];
+  const fish = facts.item === 'net' && /\bfish (?:weighs|is)\s+(\d+(?:\.\d+)?)\s*(?:lb|pounds?)\b|\b(\d+(?:\.\d+)?)\s*-?\s*(?:lb|pounds?)\s+fish\b/i.exec(text)?.slice(1).find(Boolean);
+  if (height) facts.dropHeight = Number(height);
+  if (fish) facts.fishWeight = Number(fish);
+  const reel = facts.item === 'rod' && /\b(?:size\s+)?([1-9]\d{3})(?:[- ]size)?\s+(?:spinning )?reel\b/i.exec(text)?.[1];
+  if (reel) facts.reelSize = Number(reel);
+  const hasHooks = facts.item === 'hook' || facts.item === 'rig';
+  const size = hasHooks && (hookSize.exec(text)?.[1] ?? (awaitingDetails ? shortHookSize.exec(text)?.[1] : undefined));
   if (size) facts.hookSize = size;
   if (facts.item === 'hook' && /\b(?:standalone hooks?|hooks? only|only hooks?|just hooks?)\b/i.test(text)) facts.hookOnly = true;
-  const baitSize = facts.item === 'hook' && (smallBait.test(text) ? 'small' : largeBait.test(text) ? 'large' : undefined);
+  const baitSize = hasHooks && (smallBait.test(text) ? 'small' : largeBait.test(text) ? 'large' : undefined);
   if (baitSize) facts.baitSize = baitSize;
   const checkingFit = facts.item && fitQuestion.test(text);
   if (checkingFit && (facts.item === 'lure' || /\b(?:rod|rig|cast)\b/i.test(text))) facts.fit = true;
-  const componentDetails = facts.item && (size || baitSize || checkingFit || range || weight || budget !== undefined);
+  const componentDetails = facts.item && (size || baitSize || checkingFit || hasMeasurement || strength || height || fish || reel || flow || budget !== undefined);
 
   const asksRecommendation = Boolean(item || fullOutfit || recommendation.test(text) || !facts.item && (tier || method || portable));
   const statedTarget = targets.length > 0 && targetStatement.test(text);
   const consultation = fresh || Boolean(statedSetting || item || fullOutfit && previous.item || componentDetails || components.length > 1)
-    || (awaitingDetails && (targets.length > 0 || outfit || range || weight || water !== undefined || budget !== undefined || flow))
+    || (awaitingDetails && (targets.length > 0 || outfit || hasMeasurement || water !== undefined || budget !== undefined || flow))
     || asksRecommendation && Boolean(facts.setting);
   const factsOnly = !consultation && !asksRecommendation && !text.includes('?')
     && Boolean(budget !== undefined || outfit || statedTarget);
@@ -240,7 +243,9 @@ export function updatePurchase(text, previous = {}, awaitingDetails = false) {
 }
 
 export function purchaseContext(facts) {
-  const { budget, setting, target, species, outfit, water, item, minimum, maximum, total, tier, method, flow, portable } = facts;
+  const { budget, setting, target, species, outfit, water, item, castingRange, lureRange, sinkerRange,
+    loadedWeight, lureWeight, sinkerWeight, tier, method, flow, portable } = facts;
+  const weightRange = (name, range) => range && name + ' ' + (range.min === undefined ? 'up to ' : range.min + '–') + range.max + ' oz';
   const terms = [
     setting && setting + ' fishing',
     target && 'target ' + (species ?? target),
@@ -252,8 +257,12 @@ export function purchaseContext(facts) {
     method && method + ' fishing',
     flow && flow + ' current or wash',
     portable && 'needs a packable outfit',
-    item && minimum !== undefined && 'rod range ' + minimum + '–' + maximum + ' oz',
-    item && total !== undefined && 'loaded weight ' + total + ' oz',
+    weightRange('loaded casting range', castingRange),
+    weightRange('lure range', lureRange),
+    weightRange('sinker range', sinkerRange),
+    loadedWeight !== undefined && 'loaded rig weight ' + loadedWeight + ' oz',
+    lureWeight !== undefined && 'assembled lure weight ' + lureWeight + ' oz',
+    sinkerWeight !== undefined && 'sinker weight ' + sinkerWeight + ' oz',
   ].filter(Boolean);
   return terms.length ? 'Shopper facts: ' + terms.join('; ') + '.' : '';
 }
@@ -288,10 +297,12 @@ function bestOutfit(offers, facts) {
     if (offer.fits && !offer.fits(facts)) return [];
     const product = productBySku.get(offer.sku);
     if (!product.stock) return [];
-    if (facts.total !== undefined) {
+    if (facts.loadedWeight !== undefined || facts.lureWeight !== undefined) {
+      const lureOutfit = offer.rating === 'Lure rating';
+      const weight = lureOutfit ? facts.lureWeight : facts.loadedWeight;
       const spec = product.specs.find(([name]) => name === offer.rating)?.[1];
-      const range = spec && rating.exec(spec);
-      if (!range || facts.total < ounces(range[1]) || facts.total > ounces(range[2])) return [];
+      const range = spec && ounceRange(spec);
+      if (weight === undefined || !range || !withinWeightRange(weight, range)) return [];
     }
     return [{ offer, product }];
   });
@@ -310,15 +321,22 @@ const componentOffers = {
   pierHooks: { sku: 'LC-RIG-02', specs: ['Use', 'Hooks', 'Sinkers', 'Swivels'], hookSize: '2/0', bundle: true, playbook: true },
   singleHooks: { sku: 'LC-HOOK-22', specs: ['Use', 'Hooks'], hookSize: '4', package: true, playbook: true },
   surfSpoon: { sku: 'LC-SPOON-25', specs: ['Use', 'Weight', 'Hook'], package: true, playbook: true, needsLureRange: true },
+  creekSpinner: { sku: 'LC-SPIN-32', specs: ['Use', 'Weight', 'Hook', 'Fit'], package: true, playbook: true },
   shockLeader: { sku: 'LC-LEAD-28', specs: ['Use', 'Strength', 'Length'], package: true },
   sinkers: { sku: 'LC-SINK-29', specs: ['Use', 'Sinkers'], package: true },
+  lightSinkers: { sku: 'LC-SINK-33', specs: ['Use', 'Sinkers'], package: true, playbook: true },
+  landingNet: { sku: 'LC-NET-34', specs: ['Use', 'Hoop', 'Working drop', 'Fish limit'], package: true, playbook: true },
+  surfRig: { sku: 'LC-RIG-35', specs: ['Use', 'Hooks', 'Length'], hookSize: '2/0', package: true, playbook: true },
+  surfRod: { sku: 'LC-ROD-36', specs: ['Casting rating', 'Line rating', 'Reel fit', 'Use'], package: true, playbook: true },
   longSleeve: { sku: 'LC-SLEEVE-30', specs: ['Use', 'Fit'], package: true },
   bankLine: { sku: 'LC-MONO-10', specs: ['Use', 'Strength'] },
+  lightMono: { sku: 'LC-MONO-31', specs: ['Use', 'Strength', 'Length', 'Diameter'], package: true, playbook: true },
   pierLine: { sku: 'LC-LINE-20', specs: ['Use', 'Strength'] },
   bankRod: { sku: 'LC-ROD-70', specs: ['Line rating', 'Lure rating'] },
 };
 
-function componentOffer({ item, setting, target, water, species, hookSize, hookOnly, baitSize }) {
+function componentOffer({ item, setting, target, water, species, hookSize, hookOnly, baitSize, lineStrength }) {
+  if (item === 'lure' && setting === 'bank' && target === 'trout') return componentOffers.creekSpinner;
   if (item === 'lure' && setting === 'bank' && target === 'bass') {
     if (water === 'rocky') return componentOffers.rockyBass;
     if (water === 'open') return componentOffers.openBass;
@@ -332,20 +350,66 @@ function componentOffer({ item, setting, target, water, species, hookSize, hookO
     return componentOffers.pierHooks;
   }
   if (item === 'lure' && setting === 'surf' && water === 'open') return componentOffers.surfSpoon;
-  if (item === 'line' && setting === 'bank' && (!target || target === 'bass') && water !== 'creek') return componentOffers.bankLine;
+  if (item === 'line' && setting === 'bank') {
+    if (lineStrength === 4 || lineStrength === undefined && ['panfish', 'trout'].includes(target)) return componentOffers.lightMono;
+    if (lineStrength === 10 || lineStrength === undefined && (!target || target === 'bass') && water !== 'creek') return componentOffers.bankLine;
+  }
   if (item === 'line' && setting === 'pier') return componentOffers.pierLine;
   if (item === 'rod' && setting === 'bank' && (!target || target === 'bass') && water !== 'creek') return componentOffers.bankRod;
+  if (item === 'net' && setting === 'pier') return componentOffers.landingNet;
+  if (item === 'rig' && setting === 'surf' && water !== 'sheltered') return componentOffers.surfRig;
+  if (item === 'rod' && setting === 'surf' && water !== 'sheltered') return componentOffers.surfRod;
   if (setting === 'pier' || setting === 'surf') {
     if (item === 'leader') return componentOffers.shockLeader;
-    if (item === 'sinker') return componentOffers.sinkers;
     if (item === 'rod sleeve') return componentOffers.longSleeve;
   }
 }
 
+function fittingSinkers(facts) {
+  const { setting, flow, sinkerWeight, sinkerRange, castingRange, loadedWeight } = facts;
+  const offers = flow === 'strong' || setting === 'surf' ? [componentOffers.sinkers]
+    : flow === 'mild' ? [componentOffers.lightSinkers] : [componentOffers.sinkers, componentOffers.lightSinkers];
+  const restWeight = loadedWeight !== undefined && sinkerWeight !== undefined ? loadedWeight - sinkerWeight : undefined;
+  return offers.flatMap(offer => {
+    const product = productBySku.get(offer.sku);
+    if (!product.stock) return [];
+    const sizes = product.sinkerWeights.filter(weight => {
+      if (sinkerWeight !== undefined && weight !== sinkerWeight) return false;
+      if (sinkerRange && !withinWeightRange(weight, sinkerRange)) return false;
+      if (!castingRange) return true;
+      // A sinker by itself needs headroom for the other parts of the rig.
+      if (restWeight === undefined) return weight < castingRange.max;
+      return withinWeightRange(weight + restWeight, castingRange);
+    });
+    return sizes.length ? [{ offer, product, sizes }] : [];
+  });
+}
+
+function planSinkers(facts, clarify, budgetReply, noComponent) {
+  const { castingRange, loadedWeight, sinkerWeight } = facts;
+  if (facts.fit && !castingRange) return clarify('What total casting-weight range is marked on your rod?');
+  if (loadedWeight !== undefined && sinkerWeight !== undefined && loadedWeight <= sinkerWeight) {
+    return clarify('What does the whole rig weigh, including the sinker, hook, leader and bait?');
+  }
+  if (castingRange && loadedWeight !== undefined && !withinWeightRange(loadedWeight, castingRange)) {
+    return { reply: 'That total casting weight is outside your rod’s stated range.' };
+  }
+  const fitting = fittingSinkers(facts);
+  if (!fitting.length) return { reply: noComponent };
+  const selected = fitting.find(({ product }) => facts.budget === undefined || product.price <= facts.budget);
+  if (!selected) return { reply: budgetReply };
+  const sizes = selected.sizes.join(', ');
+  const fitNote = 'Candidate sinker weights from this pack: ' + sizes
+    + ' oz. Weigh the whole rig with bait and hardware before casting.';
+  return { product: selected.product, details: { offer: selected.offer, fitNote },
+    document: selected.offer.playbook ? { key: 'pier-fishing.md', title: profiles.pier.title } : undefined };
+}
+
 function planComponent(facts, steps) {
-  const { item, setting, target, water, budget, minimum, maximum, total } = facts;
+  const { item, setting, target, budget, castingRange, lureRange, sinkerRange, loadedWeight, lureWeight } = facts;
   const componentName = item === 'pliers' ? 'pair of pliers' : item;
   const noComponent = 'I couldn’t verify a ' + componentName + ' for those conditions in the sample catalog.';
+  const budgetReply = 'I couldn’t match a ' + componentName + ' for those conditions within your budget.';
   const clarify = question => steps >= 2
     ? { reply: 'I don’t have enough detail to verify a ' + componentName + ' for that setup.' }
     : { reply: question, pending: { id: setting, steps: steps + 1, facts } };
@@ -353,36 +417,63 @@ function planComponent(facts, steps) {
   if (!target && (setting === 'bank' && item === 'lure' || setting === 'pier' && item === 'hook' && !facts.hookSize && !facts.hookOnly)) {
     return clarify('What fish are you targeting from the ' + setting + '?');
   }
+  if (item === 'sinker' && (setting === 'pier' || setting === 'surf')) {
+    return planSinkers(facts, clarify, budgetReply, noComponent);
+  }
   const offer = componentOffer(facts);
   if (!offer || !productBySku.get(offer.sku).stock
       || offer.hookSize && facts.hookSize && facts.hookSize !== offer.hookSize
       || offer === componentOffers.singleHooks && facts.baitSize === 'large') return { reply: noComponent };
   const product = productBySku.get(offer.sku);
   if (budget !== undefined && product.price > budget) {
-    return { reply: 'I couldn’t match a ' + componentName + ' for those conditions within your budget.' };
+    return { reply: budgetReply };
   }
   let fitNote;
-  if (item === 'lure' && (offer.needsLureRange || facts.fit || minimum !== undefined)) {
-    if (minimum === undefined) return clarify('What lure-weight range is marked on your rod?');
+  if (item === 'lure' && (offer.needsLureRange || facts.fit || lureRange || lureWeight !== undefined || sinkerRange || castingRange)) {
+    if (!lureRange) return clarify('What lure-weight range is marked on your rod?');
     const weightSpec = product.specs.find(([name]) => name === 'Weight')?.[1];
-    const weightMatch = weightSpec && publishedWeight.exec(weightSpec);
-    const published = weightMatch ? ounces(weightMatch[1]) : undefined;
-    const loaded = total !== undefined && (published === undefined || total > published);
-    const weight = loaded ? total : published;
+    const published = weightSpec && publishedOunces(weightSpec);
+    const measured = lureWeight !== undefined && (published === undefined || lureWeight > published);
+    const weight = measured ? lureWeight : published;
     if (weight === undefined) return clarify('What does the assembled lure weigh with its hook or jig head?');
-    if (weight < minimum || weight > maximum) return { reply: 'That lure weight is outside your rod’s stated range.' };
-    fitNote = loaded ? 'At the assembled weight you gave, it falls within your rod’s stated range.'
+    if (!withinWeightRange(weight, lureRange)) return { reply: 'That lure weight is outside your rod’s stated range.' };
+    fitNote = measured ? 'At the assembled weight you gave, it falls within your rod’s stated range.'
       : 'The published lure weight falls within your rod’s stated range.';
   }
-  if (offer.hookSize && (facts.fit || minimum !== undefined || total !== undefined)) {
-    if (minimum === undefined && total === undefined) return clarify(weightQuestion);
-    if (minimum === undefined) return clarify('What casting-weight range is marked on your rod?');
-    if (total === undefined) return clarify('What does the whole rig weigh with the bait and sinker you plan to cast?');
-    if (total < minimum || total > maximum) return { reply: 'That total casting weight is outside your rod’s stated range.' };
+  if (offer.hookSize && (facts.fit || castingRange || sinkerRange || lureRange || loadedWeight !== undefined || facts.sinkerWeight !== undefined)) {
+    if (!castingRange && loadedWeight === undefined) return clarify(weightQuestion);
+    if (!castingRange) return clarify('What total casting-weight range is marked on your rod?');
+    if (facts.sinkerWeight >= castingRange.max) {
+      return { reply: 'That sinker leaves no room for bait or hardware within your rod’s casting limit.' };
+    }
+    if (loadedWeight !== undefined && loadedWeight <= facts.sinkerWeight) return clarify(weightQuestion);
+    if (loadedWeight === undefined) return clarify('What does the whole rig weigh with the bait and sinker you plan to cast?');
+    if (!withinWeightRange(loadedWeight, castingRange)) return { reply: 'That total casting weight is outside your rod’s stated range.' };
     fitNote = 'The weight you gave is within your rod’s stated range. Check the total again with the bait and sinker you’ll actually cast.';
   }
+  if (offer === componentOffers.landingNet) {
+    if (facts.dropHeight > 20 || facts.fishWeight > 10) return { reply: 'The drop or fish weight is outside this net’s working limits.' };
+    if (facts.dropHeight === undefined || facts.fishWeight === undefined) {
+      return clarify('How far is the rail above the water at low tide, and about how much does the fish weigh?');
+    }
+    fitNote = 'The drop and fish weight you gave are within the net’s working limits for a clear vertical lift.';
+  }
+  if (offer === componentOffers.surfRod) {
+    const range = ounceRange(product.specs.find(([name]) => name === 'Casting rating')[1]);
+    if (facts.sinkerWeight >= range.max) return { reply: 'That sinker leaves no room for bait or hardware within this surf rod’s casting limit.' };
+    if (loadedWeight !== undefined && !withinWeightRange(loadedWeight, range)) {
+      return { reply: 'That total casting weight is outside this surf rod’s range.' };
+    }
+    if (facts.reelSize !== undefined && ![5000, 6000].includes(facts.reelSize)) {
+      return { reply: 'I couldn’t verify that reel size for this surf rod in the sample catalog.' };
+    }
+    if (loadedWeight === undefined || loadedWeight <= facts.sinkerWeight) {
+      return clarify('What does your complete bait rig weigh with the sinker and hardware?');
+    }
+    fitNote = 'The whole rig weight you gave is within this rod’s range. Check the reel foot against the seat before buying.';
+  }
   const document = offer.playbook ? { key: setting + '-fishing.md', title: profiles[setting].title } : undefined;
-  const askFit = offer.hookSize && !facts.hookSize
+  const askFit = offer.hookSize && !facts.hookSize && offer !== componentOffers.surfRig
     ? offer.bundle ? 'What hook size do you use with your bait?' : !facts.baitSize ? 'What size bait are you using?' : undefined
     : undefined;
   const pending = askFit ? { steps: Math.min(2, steps + 1) } : undefined;

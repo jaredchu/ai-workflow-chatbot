@@ -12,7 +12,7 @@ import { shopPages } from '../worker/public/store/shop-pages.mjs';
 import { candidateQuotes, systemPrompt, verifyStoreReply } from '../worker/src/answer.mjs';
 import { limits } from '../worker/src/config.mjs';
 import worker, { Conversation } from '../worker/src/index.mjs';
-import { createFixtureSearch, normalizeChunks, retrieve } from '../worker/src/retrieval.mjs';
+import { createFixtureSearch, normalizeChunks, retrieve, sections } from '../worker/src/retrieval.mjs';
 import { SCOPE, decideScope } from '../worker/src/scope.mjs';
 
 const publicDir = new URL('../worker/public/', import.meta.url);
@@ -1043,13 +1043,15 @@ function shoppingContextFixture(vars = {}) {
     const named = pages.filter(page => query.includes(productBySku.get(page.id).name.toLowerCase()));
     return { chunks: (named.length ? named : pages).slice(0, ai_search_options.retrieval.max_num_results) };
   });
-  const custom = searchStub(async ({ messages }) => {
-    const query = messages.at(-1).content.toLowerCase();
+  const custom = searchStub(async request => {
+    const query = request.messages.at(-1).content.toLowerCase();
     const setting = ['bank', 'pier', 'surf'].find(value => query.includes(value + ' fishing'));
     if (!setting) return { chunks: [] };
     const key = setting + '-fishing.md';
     const text = await readFile(new URL('../docs/buying-playbooks/' + key, import.meta.url), 'utf8');
-    return { chunks: [{ id: key, item: { key }, text }] };
+    const product = products.find(item => query.startsWith(item.name.toLowerCase() + ':'));
+    const section = product && sections(text).find(part => part.includes('(' + product.sku + ')'));
+    return { chunks: [{ id: key, item: { key }, text: section ?? text }] };
   });
   const app = setup({ STOREFRONT: 'true', STOREFRONT_ORIGIN: origin, KNOWLEDGE_SOURCE: 'ai-search',
     CHAT_ACCESS_CODE: 'test-access', ...vars }, { SUPPORT_SEARCH: website, CUSTOM_SEARCH: custom });
@@ -1181,7 +1183,7 @@ test('bank lure intent and budget survive shipping, rehydration, fit details and
   assert.deepEqual(fitted.sources.map(source => source.url), [bankLure.path]);
   const storage = app.namespace.storages.get(id).data;
   assert.deepEqual(storage.get('conversation').shopper.facts, {
-    item: 'lure', setting: 'bank', target: 'bass', budget: 1000, fit: true, minimum: 0.125, maximum: 0.625, total: 0.25,
+    item: 'lure', setting: 'bank', target: 'bass', budget: 1000, fit: true, lureRange: { min: 0.125, max: 0.625 }, lureWeight: 0.25,
   });
   const turnCount = storage.get('conversation').turns.length;
   assert.equal((await app.ask(id, measurement, turnId)).body.replayed, true);
@@ -1322,6 +1324,122 @@ test('fit constrains outfits before price and a higher budget does not change th
   const pier = outfitCases[3][1].replace('$175', '$100');
   assert.match((await app.ask(await app.open(), pier)).body.reply, /within your budget/);
   assert.equal(app.website.calls.length, 1);
+});
+
+const finalBatchCases = [
+  ['LC-MONO-31', 'Which 4 lb mono should I buy for bank fishing for panfish under $6?', /4 lb test/],
+  ['LC-SPIN-32', 'Which spinners should I buy for bank fishing for trout in a tight creek under $10? My lure rating is 1/32–1/8 oz.', /1\/16 oz assembled/],
+  ['LC-SINK-33', 'Which sinkers should I buy for pier fishing in mild current under $10? My rod is capped at 2 oz.', /Candidate sinker weights.*0\.5, 0\.75, 1 oz/],
+  ['LC-NET-34', 'I need a drop net for pier fishing under $45. There is a 15 ft drop and the fish weighs 6 lb.', /working limits/],
+  ['LC-RIG-35', 'Which pre-tied rigs should I buy for surf fishing on an open beach under $10? The casting rating is 2–5 oz. The loaded rig weighs 3 3/4 oz.', /Bait and sinkers are sold separately/],
+  ['LC-ROD-36', 'I need a surf rod for an open beach. My 5000 spinning reel still works. The whole rig weighs 3 3/4 oz. My budget is $120.', /reel foot against the seat/],
+];
+
+test('all six final components give an in-budget, cited recommendation in the mock and website search modes', async () => {
+  for (const app of [setup({ STOREFRONT: 'true' }), shoppingContextFixture({ WEBSITE_SEARCH_FOLDER_FILTERS: 'true' })]) {
+    for (const [sku, question, detail] of finalBatchCases) {
+      const product = productBySku.get(sku);
+      const answer = (await app.ask(await app.open(), question)).body;
+      assert.equal(answer.status, 'answered', sku + ' ' + answer.reply);
+      assert.deepEqual(answer.sources.map(source => source.url).filter(Boolean), [product.path], sku);
+      assert.ok(answer.reply.includes(priceText(product.price)), sku);
+      assert.match(answer.reply, detail, sku);
+      assert.deepEqual(answer.cartActions, [{ sku, quantity: 1 }]);
+      if (app.website) {
+        assert.ok(answer.sources.some(source => source.key.endsWith('-fishing.md')), sku);
+        assert.equal(requestRetrieval(app.website).max_num_results, 4, sku);
+      }
+    }
+  }
+});
+
+test('mild-current sinkers leave headroom on a 2 oz pier rod and retain budget through weight corrections', async () => {
+  const app = shoppingContextFixture();
+  const id = await app.open();
+  const opening = (await app.ask(id, finalBatchCases[2][1])).body;
+  assert.deepEqual(opening.sources.map(source => source.url).filter(Boolean), ['/products/slackwater-sinker-refill/']);
+  assert.match(opening.reply, /Weigh the whole rig/);
+  assert.deepEqual(app.namespace.storages.get(id).data.get('conversation').shopper.facts.castingRange, { max: 2 });
+
+  const tooHeavy = (await app.ask(id, 'The sinker weighs 1 oz. The loaded rig weighs 2 1/4 oz. The lure weighs 1/2 oz.')).body;
+  assert.match(tooHeavy.reply, /total casting weight is outside/);
+  assert.equal(tooHeavy.cartActions, undefined);
+  const stored = app.namespace.storages.get(id).data.get('conversation').shopper.facts;
+  assert.equal(stored.loadedWeight, 2.25);
+  assert.equal(stored.lureWeight, 0.5);
+  assert.equal(stored.sinkerWeight, 1);
+  assert.equal(stored.budget, 1000);
+
+  app.namespace.restart();
+  const corrected = (await app.ask(id, 'With a 3/4 oz sinker the whole rig weighs 1 1/4 oz.')).body;
+  assert.deepEqual(corrected.sources.map(source => source.url).filter(Boolean), ['/products/slackwater-sinker-refill/']);
+  assert.match(corrected.reply, /Candidate sinker weights from this pack: 0\.75 oz/);
+  const changedSinker = (await app.ask(id, 'Actually, my sinker weighs 1 oz.')).body;
+  assert.match(changedSinker.reply, /Candidate sinker weights from this pack: 1 oz.*Weigh the whole rig/);
+  assert.equal(app.namespace.storages.get(id).data.get('conversation').shopper.facts.loadedWeight, undefined);
+  const under = (await app.ask(id, 'My budget is now $8.94.')).body;
+  assert.match(under.reply, /within your budget/);
+  assert.equal(under.cartActions, undefined);
+  const requestedTwo = (await app.ask(await app.open(), 'Which 2 oz sinkers should I buy for pier fishing? My rod is capped at 2 oz.')).body;
+  assert.equal(requestedTwo.status, 'fallback');
+  assert.deepEqual(requestedTwo.sources, []);
+  const strong = (await app.ask(await app.open(), 'Which sinkers should I buy for pier fishing in stronger current? My rod is capped at 5 oz.')).body;
+  assert.deepEqual(strong.sources.map(source => source.url), ['/products/bottomhold-sinker-refill/']);
+});
+
+test('a sinker rating and an assembled lure weight cannot establish loaded surf rig fit', async () => {
+  const app = setup({ STOREFRONT: 'true' });
+  const id = await app.open();
+  const initial = (await app.ask(id, 'I need pre-tied rigs for surf fishing. My budget is $10. My rod lists a sinker rating of 2–5 oz. The loaded rig weight is 3 3/4 oz. The lure weight is 1 oz.')).body;
+  assert.equal(initial.status, 'clarify');
+  assert.match(initial.reply, /total casting-weight range/);
+  assert.deepEqual(initial.sources, []);
+  const facts = app.namespace.storages.get(id).data.get('conversation').shopper.facts;
+  assert.deepEqual(facts.sinkerRange, { min: 2, max: 5 });
+  assert.equal(facts.castingRange, undefined);
+  assert.equal(facts.lureRange, undefined);
+  const corrected = (await app.ask(id, 'The total casting range is 2–4 oz.')).body;
+  assert.deepEqual(corrected.sources.map(source => source.url), ['/products/washline-single-drop-rigs/']);
+  const limit = (await app.ask(id, 'The loaded rig weighs 4 1/4 oz.')).body;
+  assert.match(limit.reply, /total casting weight is outside/);
+  assert.equal(limit.cartActions, undefined);
+});
+
+test('a saved shopping budget survives while legacy ambiguous weights are reconfirmed', async () => {
+  const app = setup({ STOREFRONT: 'true' });
+  const id = await app.open();
+  const saved = app.namespace.storages.get(id).data.get('conversation');
+  saved.shopper = {
+    facts: { item: 'rig', setting: 'surf', budget: 1000, minimum: 2, maximum: 5, total: 3.75 },
+    intake: null, products: [], attribute: null,
+  };
+  app.namespace.restart();
+  const question = (await app.ask(id, 'Will the rig fit my rod?')).body;
+  assert.equal(question.status, 'clarify');
+  assert.match(question.reply, /casting-weight range.*entire rig weigh/);
+  const verified = (await app.ask(id, 'The total casting range is 2–5 oz. The loaded rig weighs 3 3/4 oz.')).body;
+  assert.deepEqual(verified.sources.map(source => source.url), ['/products/washline-single-drop-rigs/']);
+  const facts = app.namespace.storages.get(id).data.get('conversation').shopper.facts;
+  assert.equal(facts.budget, 1000);
+});
+
+test('new products respect wrong strength, lure rating, working drop, casting load and budget', async () => {
+  const app = setup({ STOREFRONT: 'true' });
+  for (const [question, expected] of [
+    [finalBatchCases[0][1].replace('4 lb', '6 lb'), /couldn’t verify a line/],
+    [finalBatchCases[1][1].replace('1/32–1/8', '1/8–5/8'), /lure weight is outside/],
+    [finalBatchCases[3][1].replace('15 ft', '25 ft'), /outside this net’s working limits/],
+    [finalBatchCases[3][1].replace('under $45', 'under $41.99'), /within your budget/],
+    [finalBatchCases[5][1].replace('3 3/4', '5 1/4'), /casting weight is outside this surf rod/],
+    [finalBatchCases[5][1].replace('5000', '3000'), /couldn’t verify that reel size/],
+    ['I need a surf rod for a 5 oz sinker and bait on an open beach under $120.', /no room for bait or hardware/],
+  ]) {
+    const answer = (await app.ask(await app.open(), question)).body;
+    assert.equal(answer.status, 'fallback', question + ' ' + answer.reply);
+    assert.match(answer.reply, expected, question);
+    assert.deepEqual(answer.sources, []);
+    assert.equal(answer.cartActions, undefined);
+  }
 });
 
 test('contextual package and stock questions use the cited SKU after a product page or a page and playbook', async () => {

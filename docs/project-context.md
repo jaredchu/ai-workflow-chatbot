@@ -101,8 +101,10 @@ gap, and applied the whole-setup price to a full-outfit request.
 The [catalog expansion first batch](tickets/expand-storefront-catalog.md#first-batch)
 is deployed with 30 products. Native website AI Search returned all 12 new
 product pages. The public chat verified component fit and the entry and
-premium outfits across bank, pier, and surf. Six more products remain to reach
-the ticket's planning target.
+premium outfits across bank, pier, and surf. The [final six products](tickets/expand-storefront-catalog.md#final-six)
+bring the local catalog to 36. The preview verified all six pages and
+checked the 2 oz pier limit against the loaded rig while keeping sinker
+and lure weights separate. The final six await deployment.
 
 ### Open tickets
 

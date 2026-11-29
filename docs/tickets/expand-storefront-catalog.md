@@ -1,6 +1,6 @@
 # Expand the Lantern Cove catalog and price range
 
-**Status** First batch deployed and verified · **Requested by** Project owner
+**Status** First batch deployed · Final six verified locally · **Requested by** Project owner
 
 ## Original catalog
 
@@ -80,7 +80,38 @@ Markdown instance.
   All six also cited the corresponding buying playbook. A full bank
   outfit under $20 still returned a budget fallback.
 
+## Final six
+
+The second batch brings the local catalog to 36 products and fills the
+remaining refill, replacement and landing gaps. [Second-batch catalog](../../worker/public/store/second-batch.mjs)
+
+| Setting | Product | Sample price |
+| --- | --- | --- |
+| Bank | Alder Run Light Mono | $5.50 |
+| Bank | Creekbend Spinner Refill | $8.95 |
+| Pier | Slackwater Sinker Refill | $8.95 |
+| Pier | Rail Reach Landing Net | $42 |
+| Surf | Washline Single-Drop Rigs | $9.50 |
+| Surf | Longstrand Bait Rod | $112 |
+
+The planner stores the sinker weight, complete baited rig weight and
+assembled lure weight separately, along with their corresponding ranges.
+For a pier rod capped at 2 oz, it offers the light refill and tells the
+shopper to weigh the whole rig. A 2 1/4 oz loaded rig exceeds that cap.
+A sinker rating cannot establish the total casting range for a surf rig.
+[Weight parsing](../../worker/domain/shopping-weights.mjs) ·
+[Buying planner](../../worker/domain/buying.mjs)
+
+The temporary Wrangler preview verified the six product pages, sitemap,
+structured data, artwork, citations and fit-and-budget consultations.
+The Worker tests also cover typed fit follow-ups after reload, the 2 oz
+cap, an $8.94 budget for the $8.95 refill, wrong line strength, an
+out-of-range spinner, a drop beyond the net's limit, and a surf rig
+with only a sinker rating.
+[Worker tests](../../tests/worker-rag.test.mjs)
+
 ## Remaining work
 
-Plan six more products to reach the 36-SKU target. Use the consultation
-paths to identify gaps in the current assortment.
+Deploy the final six, verify their canonical pages in native website AI
+Search, refresh the three buying playbooks in the custom Markdown index,
+and repeat the fit-and-budget checks on the public shop.

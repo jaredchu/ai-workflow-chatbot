@@ -19,3 +19,14 @@ pieces for a different rig.
 What are you targeting or fishing for, and do you already have a saltwater rod and reel? For a bottom rig, current affects the weight needed to hold bottom. Include the bait and the rest of the rig when checking total casting weight. Check how fish can be landed safely from the pier.
 
 General reference: [Florida Fish and Wildlife Conservation Commission’s saltwater fishing tips](https://myfwc.com/fishing/saltwater/outreach/how-to-fish/).
+
+## Sinker refills and landing
+
+Slackwater Sinker Refill (LC-SINK-33) includes 1/2 oz, 3/4 oz and 1 oz
+sinkers for mild current. The Bottomhold refill starts at 2 oz. That
+weight alone reaches the Quiet Rail rod’s 2 oz total casting limit.
+Weigh the sinker, hook, leader and bait together before casting.
+
+Rail Reach Landing Net (LC-NET-34) has a maximum 20 ft working drop and
+a 10 lb fish limit. Ask for the distance from the rail to the water at
+low tide and the fish weight. Confirm a clear vertical lift.
