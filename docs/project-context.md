@@ -201,7 +201,8 @@ not trigger a denial, consistent with the
 An isolated Worker with reduced caps rejected the third opening and third
 paid turn for one visitor. The 55 tests covered concurrency, shared limits,
 IPv6 grouping, rollover, and rejection before search or model calls.
-Production has a 200-paid-turn cap and a 500-opening cap per UTC day.
+That deployment started with a 200-paid-turn cap and a 500-opening cap per
+UTC day.
 The refreshed privacy and help pages were verified in AI Search.
 
 ### Cited policy replies

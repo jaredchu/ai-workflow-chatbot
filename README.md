@@ -206,8 +206,8 @@ attempts per message. Requests are limited to 8 KB and messages to 1,000
 characters. The Worker limits new chats and messages per IP in each Cloudflare
 location. The demo allows 30 per minute and the live environment allows 10.
 The live Worker reserves a turn from a shared UTC-day budget before search or
-generation. Lantern Cove allows 2,000 paid turns across the shop and 200 per
-IP per day. The chat-opening limits are 500 overall and 12 per IP per day.
+generation. Lantern Cove allows 4,000 paid turns across the shop and 400 per
+IP per day. The chat-opening limits are 500 overall and 24 per IP per day.
 Both rate limiting and daily budgets group IPv6 addresses by /64. Daily
 reservations are strict across locations. Each upstream attempt reserves one
 turn, which can use up to two model calls. Live generation sends relevant chat

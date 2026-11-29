@@ -112,8 +112,8 @@ browser validates the SKU and quantity again before updating the local cart.
 The live Worker checks browser request origin and uses Cloudflare’s
 approximate per-location rate limiter. A Durable Object atomically checks
 each request against the shared and per-IP UTC-day budgets. The public demo
-allows 2,000 paid turns and 500 openings across the shop each day, with 200
-paid turns and 12 openings per IP. A storefront reply may use
+allows 4,000 paid turns and 500 openings across the shop each day, with 400
+paid turns and 24 openings per IP. A storefront reply may use
 two model calls within one paid turn. IPv6 addresses in the same /64 share
 the rate and daily counters. An upstream retry reserves another turn. A
 daily-budget denial is terminal for that turn ID, so a new message after
