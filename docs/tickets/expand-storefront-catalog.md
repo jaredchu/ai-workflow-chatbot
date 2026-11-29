@@ -1,6 +1,6 @@
 # Expand the Lantern Cove catalog and price range
 
-**Status** First batch deployed · Final six verified locally · **Requested by** Project owner
+**Status** Deployed and verified · **Requested by** Project owner
 
 ## Original catalog
 
@@ -82,7 +82,7 @@ Markdown instance.
 
 ## Final six
 
-The second batch brings the local catalog to 36 products and fills the
+The second batch brings the catalog to 36 products and fills the
 remaining refill, replacement and landing gaps. [Second-batch catalog](../../worker/public/store/second-batch.mjs)
 
 | Setting | Product | Sample price |
@@ -110,8 +110,29 @@ out-of-range spinner, a drop beyond the net's limit, and a surf rig
 with only a sinker rating.
 [Worker tests](../../tests/worker-rag.test.mjs)
 
-## Remaining work
+## Final batch production verification
 
-Deploy the final six, verify their canonical pages in native website AI
-Search, refresh the three buying playbooks in the custom Markdown index,
-and repeat the fit-and-budget checks on the public shop.
+On 2026-11-29, the final six deployed as Worker version
+`4cec67a2-8100-4d27-bc84-92acc0d85154` with 100% of production traffic.
+All six URLs returned HTTP 200 and appeared in the public sitemap. Each
+completed indexing in `lanterncove-website` and returned its canonical URL
+and current price in a search. The updated bank, pier and surf playbooks
+also completed indexing in the custom Markdown instance.
+[Deployed source `b09d380`](https://github.com/jaredchu/ai-workflow-chatbot/commit/b09d380f1991b2085a5c4fe077ff141ec7f02254)
+
+- For a pier rod capped at 2 oz, the bot cited the $8.95 Slackwater
+  refill. It ruled out a 2 1/4 oz loaded rig and offered the refill
+  again for a 1 1/4 oz rig with a 3/4 oz sinker. It asked the shopper to
+  reweigh after changing the sinker. An $8.94 budget produced no offer.
+- The bank chat cited the 4 lb mono and creek spinner at their listed
+  prices. It ruled out the spinner when the rod's minimum moved to
+  1/8 oz. The pier net fit a 15 ft drop and 6 lb fish. A 25 ft drop
+  exceeded its working limit.
+- The surf chat asked for the total casting range when given only a
+  sinker rating. It then cited the pre-tied rigs and recommended the
+  bait rod for a 3 3/4 oz loaded rig. A 5 1/4 oz load exceeded the
+  bait rod's stated range.
+
+The public client reached the daily limit for opening chats. The live
+cases used an unexpired verification chat from the navigation and retry
+release and reset shopping context between settings.

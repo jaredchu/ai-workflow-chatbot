@@ -98,13 +98,11 @@ is deployed and verified. The public chat kept the component and budget
 through a shipping detour and a rod-fit follow-up, surfaced the surf lure
 gap, and applied the whole-setup price to a full-outfit request.
 
-The [catalog expansion first batch](tickets/expand-storefront-catalog.md#first-batch)
-is deployed with 30 products. Native website AI Search returned all 12 new
-product pages. The public chat verified component fit and the entry and
-premium outfits across bank, pier, and surf. The [final six products](tickets/expand-storefront-catalog.md#final-six)
-bring the local catalog to 36. The preview verified all six pages and
-checked the 2 oz pier limit against the loaded rig while keeping sinker
-and lure weights separate. The final six await deployment.
+The [catalog expansion](tickets/expand-storefront-catalog.md) is deployed
+and verified with 36 products. Native website AI Search returned all
+18 added pages across the two batches. The public chat verified the entry
+and premium outfits and all six final recommendations, including the 2 oz
+pier casting limit and the budget cutoff for the light sinker refill.
 
 ### Open tickets
 
@@ -112,7 +110,6 @@ Opus and Astra reviewed the storefront and Worker at [revision `032cc38`](https:
 The 65-test baseline passed. The tickets record source findings and local
 reproductions from that review.
 
-- [Expand the storefront catalog and price range](tickets/expand-storefront-catalog.md)
 - [Answer all subjects in compound shop questions](tickets/answer-multi-subject-questions.md)
 - [Preserve buying citations with upload-only storefront search](tickets/preserve-upload-only-buying-citations.md)
 
