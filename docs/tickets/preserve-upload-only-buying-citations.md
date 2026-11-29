@@ -1,6 +1,6 @@
 # Preserve buying citations with the upload-only storefront fallback
 
-**Status** Implemented and verified locally · **Raised by** Astra
+**Status** Deployed and verified · **Raised by** Astra
 
 ## Original behavior
 
@@ -39,7 +39,22 @@ and a valid price in that format. Re-exporting the pinned storefront produced
 41 byte-identical Markdown files. The Cloudflare deployment dry run passed.
 [Buying regression tests](../../tests/buying-playbooks.test.mjs)
 
-## Next action
+## Deployment verification
 
-Verify a native consultation after deployment and exercise the upload-only
-configuration separately so the public site can keep its native index.
+On 2026-11-29, [source `5bf3225`](https://github.com/jaredchu/ai-workflow-chatbot/commit/5bf32257d5a3467e42089e364b82532194c02fd9)
+deployed as Worker version `c2f1b30a-92d2-42c3-a7a7-ee583c483b20` at 100% of
+production traffic. The public Worker kept the native website index,
+website folder filters, and DeepSeek.
+
+- **Native website index.** The public bank consultation answered with
+  Bank Bass Spinning Kit, SKU `LC-BASS-01`, and the standalone $64.00
+  price. It cited the bank playbook and linked the product page. The daily
+  opening limit was active, so the check used an existing test chat.
+- **Upload-only index.** A temporary loopback Worker used the mock
+  provider and real Cloudflare AI Search bindings for the existing
+  upload-only storefront and custom playbooks. With website folder filters
+  disabled, the bank and pier consultations quoted the named $64.00 and
+  $119.00 price sentences and cited each product and its playbook.
+
+The product citation URLs returned HTTP 200 and the cart offers carried
+the expected SKUs. The temporary Worker was stopped after verification.

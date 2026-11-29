@@ -110,16 +110,15 @@ and returns and for the Tideglass reel and shipping. The Alaska follow-up
 used the Shipping citation after both answers.
 
 The [upload-only buying citations ticket](tickets/preserve-upload-only-buying-citations.md)
-is implemented and verified locally. Both catalog formats retain the product
-and playbook citations for a verified price. Deployment is pending.
+is deployed and verified. A public bank consultation cited the product
+and playbook using the native website index. A separate loopback Worker
+verified bank and pier buying citations using the real upload-only index.
 
-### Open tickets
+### Ticket review baseline
 
 Opus and Astra reviewed the storefront and Worker at [revision `032cc38`](https://github.com/jaredchu/ai-workflow-chatbot/commit/032cc3801e606cf6e52397b329c8143211d6f744).
 The 65-test baseline passed. The tickets record source findings and local
 reproductions from that review.
-
-- [Preserve buying citations with upload-only storefront search](tickets/preserve-upload-only-buying-citations.md)
 
 ## Hosted verification
 
