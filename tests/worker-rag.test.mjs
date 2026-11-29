@@ -669,6 +669,10 @@ test('the shared provider adds JSON mode only when asked', async () => {
 test('every product is visible and represented in structured data and the crawl sitemap', async () => {
   const app = setup({ STOREFRONT: 'true' });
   const sitemap = await (await worker.fetch(new Request('https://chat.example/sitemap.xml'), app.env)).text();
+  const home = await (await worker.fetch(new Request('https://chat.example/index.html'), app.env)).text();
+  assert.equal(new Set(products.map(product => product.sku)).size, products.length);
+  assert.equal(new Set(products.map(product => product.path)).size, products.length);
+  const manifest = storefrontCatalog(websiteOrigin);
   for (const product of products) {
     const html = await (await worker.fetch(new Request('https://chat.example' + product.path + 'index.html'), app.env)).text();
     const data = JSON.parse(/id="product-data">([^<]+)<\/script>/.exec(html)[1]);
@@ -677,6 +681,9 @@ test('every product is visible and represented in structured data and the crawl 
     assert.ok(html.includes('id="product-facts"'));
     for (const [, value] of product.specs) assert.ok(html.includes(value.replaceAll('&', '&amp;')));
     assert.ok(sitemap.includes(product.path));
+    assert.ok(home.includes('href="' + product.path + '"'));
+    assert.equal(data.url, websiteOrigin + product.path);
+    assert.equal(manifest.find(entry => entry.sku === product.sku)?.path, product.path);
   }
 });
 
@@ -723,7 +730,7 @@ test('the discovery index accepts new catalog names, aliases, SKUs, nouns and ca
 const discoveryExamples = [
   ['Do you sell pliers?', 'LC-TOOL-17'],
   ['Tell me about the Silverwake set', 'LC-LURE-14'],
-  ['Do you have sleeves?', 'LC-SLEEVE-18'],
+  ['Do you have Harbor rod sleeves?', 'LC-SLEEVE-18'],
   ['Do you have any organizers?', 'LC-BOX-06'],
   ['Thanks! Can you show me the Split-Ring Pliers?', 'LC-TOOL-17'],
   ['How much is the Silverwake set?', 'LC-LURE-14'],
@@ -790,7 +797,7 @@ for (const provider of ['mock', 'deepseek']) {
     assert.deepEqual((await app.ask(prior, 'What about pliers?')).body.sources.map(source => source.url), [productBySku.get('LC-TOOL-17').path]);
     assert.equal(search.calls.at(-1).messages.length, 1);
     assert.deepEqual((await app.ask(prior, 'Can I return the Dockside pliers?')).body.sources.map(source => source.url), ['/returns/']);
-    const stock = await app.ask(await app.open(), 'Is the sleeve in stock?');
+    const stock = await app.ask(await app.open(), 'Is the Harbor Rod Sleeve in stock?');
     assert.match(stock.body.reply, /in stock in the sample catalog/);
     assert.deepEqual(stock.body.sources.map(source => source.url), [productBySku.get('LC-SLEEVE-18').path]);
 
@@ -799,6 +806,7 @@ for (const provider of ['mock', 'deepseek']) {
     const ambiguousId = await app.open();
     for (const [question, names] of [
       ['Tell me about the Harbor', ['Harbor Braid 20 lb', 'Harbor Rod Sleeve']],
+      ['Is the sleeve in stock?', ['Harbor Rod Sleeve', 'Longhaul Rod Sleeve']],
       ['Is the Dockside in stock?', ['Dockside Mono 10 lb', 'Dockside Split-Ring Pliers']],
     ]) {
       const response = await app.ask(ambiguousId, question);
@@ -1113,7 +1121,7 @@ test('a component match needs approved product price and package evidence before
 test('pier hooks are a conditional bundle and follow-ups check size and loaded casting weight', async () => {
   const app = shoppingContextFixture();
   const id = await app.open();
-  const first = (await app.ask(id, 'Which hooks should I buy for saltwater pier fishing for whiting under $25?')).body;
+  const first = (await app.ask(id, 'Which hooks should I buy for saltwater pier fishing for small drum under $25?')).body;
   assert.equal(first.status, 'answered');
   assert.match(first.reply, /Pier Terminal Tackle Set costs \$12\.50/);
   assert.match(first.reply, /six inline circle hooks, size 2\/0/i);
@@ -1131,12 +1139,12 @@ test('pier hooks are a conditional bundle and follow-ups check size and loaded c
   assert.equal(outsideRange.status, 'fallback');
   assert.match(outsideRange.reply, /outside your rod’s stated range/);
   assert.equal(outsideRange.cartActions, undefined);
-  const otherSize = (await app.ask(id, 'Actually, hook size 4.')).body;
+  const otherSize = (await app.ask(id, 'Actually, hook size 4/0.')).body;
   assert.equal(otherSize.status, 'fallback');
   assert.deepEqual(otherSize.sources, []);
   assert.equal(otherSize.cartActions, undefined);
   assert.equal(app.website.calls.length, 2);
-  assert.match(app.website.calls.at(-1).messages.at(-1).content, /target whiting.*budget \$25\.00/);
+  assert.match(app.website.calls.at(-1).messages.at(-1).content, /target small drum.*budget \$25\.00/);
 });
 
 test('a published bank jig weight is checked against the shopper’s fractional rod rating', async () => {
@@ -1206,12 +1214,12 @@ test('a short component correction beats category discovery and uses the retaine
   assert.equal(app.custom.calls.length, 0);
 });
 
-test('open surf lure requests report the catalog gap and an explicit outfit still checks the kit price', async () => {
+test('open surf asks for lure range and an explicit outfit still checks the kit price', async () => {
   const app = shoppingContextFixture();
   const id = await app.open();
   const lure = (await app.ask(id, 'Which lures should I buy for surf fishing on an open beach, budget $20?')).body;
-  assert.equal(lure.status, 'fallback');
-  assert.match(lure.reply, /verified lure for open-beach surf fishing/);
+  assert.equal(lure.status, 'clarify');
+  assert.match(lure.reply, /lure-weight range/);
   assert.deepEqual(lure.sources, []);
   assert.equal(lure.cartActions, undefined);
   assert.equal(app.website.calls.length + app.custom.calls.length, 0);
@@ -1223,6 +1231,97 @@ test('open surf lure requests report the catalog gap and an explicit outfit stil
   const updated = (await app.ask(id, 'My budget is now $175. What do you recommend?')).body;
   assert.equal(updated.status, 'answered');
   assert.ok(updated.sources.some(source => source.url === '/products/south-jetty-surf-kit/'));
+});
+
+test('standalone pier hooks are price-checked and the exact size stays distinct from aught sizes', async () => {
+  const app = shoppingContextFixture();
+  const id = await app.open();
+  const answer = (await app.ask(id, 'Which standalone hooks should I buy for pier fishing for whiting under $5?')).body;
+  assert.equal(answer.status, 'answered', answer.reply);
+  assert.match(answer.reply, /Rail Whiting Hooks.*\$4\.75/);
+  assert.match(answer.reply, /Ten size #4 inline, non-offset circle hooks/);
+  assert.match(answer.reply, /Ten hooks only/);
+  assert.match(answer.reply, /What size bait are you using/);
+  assert.deepEqual(answer.sources.map(source => source.url), ['/products/rail-whiting-hooks/', undefined]);
+  assert.deepEqual(answer.cartActions, [{ sku: 'LC-HOOK-22', quantity: 1 }]);
+
+  const bait = (await app.ask(id, 'Small pieces of shrimp.')).body;
+  assert.equal(bait.status, 'answered');
+  assert.doesNotMatch(bait.reply, /What size bait/);
+  assert.equal((await app.ask(id, 'Size #4.')).body.status, 'answered');
+  const miss = (await app.ask(id, 'Actually, size 4/0.')).body;
+  assert.equal(miss.status, 'fallback');
+  assert.deepEqual(miss.sources, []);
+  assert.equal(miss.cartActions, undefined);
+  assert.equal(app.website.calls.length, 3);
+  const under = (await app.ask(await app.open(), 'Which #4 hooks should I buy for pier fishing under $4?')).body;
+  assert.match(under.reply, /hook.*within your budget/);
+  assert.equal(app.website.calls.length, 3);
+});
+
+test('open-beach lure fit uses the published lure weight and keeps the component budget', async () => {
+  const app = setup({ STOREFRONT: 'true' });
+  const id = await app.open();
+  const question = 'Which lures should I buy for surf fishing on an open beach, budget $20?';
+  assert.match((await app.ask(id, question)).body.reply, /lure-weight range/);
+  const sinkerOnly = (await app.ask(id, 'My rod has a sinker rating of 2–5 oz.')).body;
+  assert.equal(sinkerOnly.status, 'clarify');
+  assert.match(sinkerOnly.reply, /lure-weight range/);
+  const spoon = (await app.ask(id, 'The lure rating is 1/2–2 oz.')).body;
+  assert.equal(spoon.status, 'answered', spoon.reply);
+  assert.match(spoon.reply, /\$14\.00/);
+  assert.match(spoon.reply, /1 oz assembled/);
+  assert.deepEqual(spoon.sources.map(source => source.url), ['/products/breakline-casting-spoon/']);
+  assert.deepEqual(spoon.cartActions, [{ sku: 'LC-SPOON-25', quantity: 1 }]);
+  const withHardware = (await app.ask(id, 'With the hardware, the lure weighs 2 1/4 oz.')).body;
+  assert.match(withHardware.reply, /outside your rod/);
+  assert.match((await app.ask(id, 'My budget is now $12.')).body.reply, /lure.*within your budget/);
+  const incompatible = (await app.ask(await app.open(), question + ' My rod is rated 1/8–3/4 oz.')).body;
+  assert.equal(incompatible.status, 'fallback');
+  assert.match(incompatible.reply, /outside your rod/);
+  assert.equal(incompatible.cartActions, undefined);
+});
+
+const outfitCases = [
+  ['bank entry', 'I need a complete outfit for bank fishing for pond bass under $45?', 'LC-BANK-20'],
+  ['bank premium', 'I want a premium outfit for bank fishing for bass that fits in my backpack. My budget is $135.', 'LC-BANK-21'],
+  ['pier entry', 'I need a complete outfit for pier fishing for whiting in mild current. My budget is $80.', 'LC-PIER-23'],
+  ['pier premium', 'I need a premium outfit for pier fishing for whiting in stronger current. My rig weighs 3 oz. My budget is $175.', 'LC-PIER-24'],
+  ['surf entry', 'I need a complete outfit for open-beach surf fishing with lures in light current. My budget is $100.', 'LC-SURF-26'],
+  ['surf premium', 'I need a premium outfit for open-beach surf fishing with bait in stronger wash. My rig weighs 4 oz. My budget is $220.', 'LC-SURF-27'],
+];
+
+test('outfit consultations select entry and premium packages by conditions and budget in both retrieval modes', async () => {
+  for (const app of [setup({ STOREFRONT: 'true' }), shoppingContextFixture({ WEBSITE_SEARCH_FOLDER_FILTERS: 'true' })]) {
+    for (const [label, question, sku] of outfitCases) {
+      const product = productBySku.get(sku);
+      const response = (await app.ask(await app.open(), question)).body;
+      assert.equal(response.status, 'answered', label + ' ' + response.reply);
+      assert.deepEqual(response.sources.map(source => source.url).filter(Boolean), [product.path], label);
+      assert.match(response.reply, /In the pack:/, label);
+      assert.ok(response.reply.includes(priceText(product.price)), label);
+      assert.deepEqual(response.cartActions, [{ sku, quantity: 1 }], label);
+      if (app.website) {
+        assert.ok(response.sources.some(source => source.key.endsWith('-fishing.md')), label);
+        assert.equal(requestRetrieval(app.website).max_num_results, 4, label);
+        assert.ok(requestRetrieval(app.website).filters.folder.$eq.endsWith(product.path), label);
+      }
+    }
+  }
+});
+
+test('fit constrains outfits before price and a higher budget does not change the fishing method', async () => {
+  const app = shoppingContextFixture();
+  const surf = await app.open();
+  const lure = outfitCases[4][1];
+  const higher = (await app.ask(surf, lure + ' I can spend $230.')).body;
+  assert.deepEqual(higher.sources.map(source => source.url).filter(Boolean), ['/products/trough-walker-outfit/']);
+  const tooHeavy = (await app.ask(await app.open(), outfitCases[5][1] + ' The rig weighs 7 oz.')).body;
+  assert.equal(tooHeavy.status, 'fallback');
+  assert.match(tooHeavy.reply, /fits those conditions/);
+  const pier = outfitCases[3][1].replace('$175', '$100');
+  assert.match((await app.ask(await app.open(), pier)).body.reply, /within your budget/);
+  assert.equal(app.website.calls.length, 1);
 });
 
 test('contextual package and stock questions use the cited SKU after a product page or a page and playbook', async () => {
@@ -1270,7 +1369,7 @@ test('ambiguous product references wait for selection and new chats have no inhe
 test('a shipping detour leaves an open purchase and budget intact, and a later correction wins', async () => {
   const app = shoppingContextFixture();
   const id = await app.open();
-  const first = await app.ask(id, 'I’m new to bank fishing. Can you recommend a setup for under $50?');
+  const first = await app.ask(id, 'I’m new to bank fishing. Can you recommend a setup for under $30?');
   assert.equal(first.body.status, 'clarify');
   for (const question of ['Is shipping free over $30?', 'Can I combine shipping with another purchase?']) {
     const shipping = await app.ask(id, question);

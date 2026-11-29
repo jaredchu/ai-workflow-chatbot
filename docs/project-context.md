@@ -98,6 +98,11 @@ is deployed and verified. The public chat kept the component and budget
 through a shipping detour and a rod-fit follow-up, surfaced the surf lure
 gap, and applied the whole-setup price to a full-outfit request.
 
+The [catalog expansion first batch](tickets/expand-storefront-catalog.md#first-batch)
+has 30 products in the local storefront. The preview verified the new product
+pages and fit-and-budget recommendations. Native website indexing and six
+additional products remain open.
+
 ### Open tickets
 
 Opus and Astra reviewed the storefront and Worker at [revision `032cc38`](https://github.com/jaredchu/ai-workflow-chatbot/commit/032cc3801e606cf6e52397b329c8143211d6f744).

@@ -88,7 +88,7 @@ for (const [setting, opening, question, details, sku] of scenarios) {
 
 test('buying choices respect gear already owned, budget, and a change of setting', () => {
   const bank = buyingAdvice(scenarios[0][1]).pending;
-  const budget = buyingAdvice('Pond bass and I can spend $40.', bank);
+  const budget = buyingAdvice('Pond bass and I can spend $30.', bank);
   assert.match(budget.reply, /within your budget/);
   assert.doesNotMatch(budget.reply, /\?/);
   assert.equal(budget.pending, undefined);

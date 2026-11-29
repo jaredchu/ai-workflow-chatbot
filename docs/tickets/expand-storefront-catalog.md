@@ -1,8 +1,8 @@
 # Expand the Lantern Cove catalog and price range
 
-**Status** Open · **Requested by** Project owner
+**Status** First batch verified locally · **Requested by** Project owner
 
-## Current behavior
+## Original catalog
 
 The fictional catalog has 18 products from $7.50 to $149. It includes three
 starter kits, four rods and reels, four line and tackle products, three
@@ -30,9 +30,37 @@ fictional product line.
   pier, and surf fishing. Each recommendation fits the shopper’s constraints
   and links to an actual demo product.
 
-## Next action
+## First batch
 
-Create a SKU and price-band matrix by fishing setting. Identify the highest
-value gaps first, then plan the first batch alongside the
-[catalog discovery](route-catalog-discovery.md) and
-[search result coverage](improve-catalog-search-coverage.md) fixes.
+The approved 12 products bring the catalog to 30 SKUs from $4.50 to $205.
+The $64 bank kit, $119 pier combo and $149 surf kit remain midrange
+options. The new entry and premium outfits cover short bank casts versus
+packability, mild versus strong pier current, and open-beach lure fishing
+versus a heavier bait rig.
+[First-batch catalog](../../worker/public/store/first-batch.mjs)
+
+| Setting | Entry outfit | Premium outfit | Standalone addition |
+| --- | --- | --- | --- |
+| Bank | Pond Path Bass Outfit, $39 | Walk-In Bass Outfit, $129 | Pond Edge Jig Heads, $4.50 |
+| Pier | Quiet Rail Outfit, $72 | Channel Rail Outfit, $169 | Rail Whiting Hooks, $4.75 |
+| Surf | Trough Walker Outfit, $95 | Outer Bar Bait Outfit, $205 | Breakline Casting Spoon, $14 |
+
+The three other products are a $14.95 shock leader, $11.95 sinker refill
+and $16.95 sleeve for packed rod sections. Recommendations check the
+fishing method and stated fit constraints before budget. The hook pack
+checks size and bait, and the 1 oz spoon requires a lure-weight range.
+Product pages establish price, specifications and package contents.
+[Buying planner](../../worker/domain/buying.mjs)
+
+The local Worker tests and Wrangler preview verified the 12 product
+pages, storefront links, sitemap and structured data. The local API
+passed entry and premium consultations in all three settings, the hook
+and spoon fit checks, and a full-outfit request below the entry price.
+The tests also exercised website and playbook search doubles.
+[Worker tests](../../tests/worker-rag.test.mjs)
+
+## Remaining work
+
+After deployment, verify retrieval of all 12 new pages in native website
+AI Search and repeat the live consultations. Plan the remaining six
+products against gaps that the consultation checks uncover.

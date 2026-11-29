@@ -113,11 +113,13 @@ h1,h2,h3,p { margin-top:0; }
 
 .tile-6,.tile-7,.tile-8,.tile-9,.tile-10,.tile-11 { background-image:url('/media/tackle-collection-rigs.jpg'); }
 .tile-12,.tile-13,.tile-14,.tile-15,.tile-16,.tile-17 { background-image:url('/media/tackle-collection-accessories.jpg'); }
-.tile-7,.tile-13 { background-position:50% 0; }
-.tile-8,.tile-14 { background-position:100% 0; }
-.tile-9,.tile-15 { background-position:0 100%; }
-.tile-10,.tile-16 { background-position:50% 100%; }
-.tile-11,.tile-17 { background-position:100% 100%; }
+.tile-18,.tile-19,.tile-20,.tile-21,.tile-22,.tile-23 { background-image:url('/media/tackle-collection-bank-pier.jpg'); }
+.tile-24,.tile-25,.tile-26,.tile-27,.tile-28,.tile-29 { background-image:url('/media/tackle-collection-surf.jpg'); }
+.tile-7,.tile-13,.tile-19,.tile-25 { background-position:50% 0; }
+.tile-8,.tile-14,.tile-20,.tile-26 { background-position:100% 0; }
+.tile-9,.tile-15,.tile-21,.tile-27 { background-position:0 100%; }
+.tile-10,.tile-16,.tile-22,.tile-28 { background-position:50% 100%; }
+.tile-11,.tile-17,.tile-23,.tile-29 { background-position:100% 100%; }
 .store-links { display:flex; flex-wrap:wrap; gap:10px 26px; padding-block:18px; border-bottom:1px solid var(--line); font-size:.9rem; }
 .store-links a,.shop-page nav a { color:var(--green); }
 .site-foot > div { display:grid; gap:14px; }

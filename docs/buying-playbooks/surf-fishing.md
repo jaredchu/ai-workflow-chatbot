@@ -6,6 +6,17 @@ For sandy open beaches where the bottom rig needs a longer cast, the South Jetty
 
 ## Questions that change the choice
 
+Ask whether the angler wants to cast lures or fish bait on the bottom. The
+Trough Walker Outfit (LC-SURF-26) includes the Breakline Casting Spoon
+(LC-SPOON-25) and has a 1/2–2 oz lure range. The spoon weighs 1 oz as supplied.
+For a shopper using their own rod, ask for its lure range and account for any
+added hardware. A published sinker rating gives no lure range.
+
+For a bait rig that needs to hold bottom in stronger wash, the Outer Bar Bait
+Outfit (LC-SURF-27) has a 3–6 oz total casting range and includes terminal
+tackle and synthetic bait strips. Include every piece of the loaded rig when
+checking the range.
+
 Is this an open beach with waves and longer casts, or protected water close in? Do you already own a saltwater outfit, and what is your budget? A longer rod matters most when the conditions call for reach. Keep plenty of room behind you when casting from the beach.
 
 General reference: [Florida Fish and Wildlife Conservation Commission’s saltwater fishing tips](https://myfwc.com/fishing/saltwater/outreach/how-to-fish/).

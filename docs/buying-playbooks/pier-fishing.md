@@ -6,6 +6,16 @@ For a first saltwater outfit for whiting, flounder, or small drum from a pier, t
 
 ## Questions that change the choice
 
+For short drops in mild current, the Quiet Rail Outfit (LC-PIER-23) includes
+a light bottom rig and bait strips. If the angler needs more weight to hold
+bottom, the Channel Rail Outfit (LC-PIER-24) takes a 2–4 oz total casting load.
+The Pier Saltwater Spinning Combo leaves hooks, sinkers and bait separate.
+
+The Rail Whiting Hooks (LC-HOOK-22) are a hook-only pack of size #4 inline
+circle hooks for small bait pieces. Compare the hook gap with the chosen bait
+before buying. The Terminal Tackle Set provides size 2/0 hooks and additional
+pieces for a different rig.
+
 What are you targeting or fishing for, and do you already have a saltwater rod and reel? For a bottom rig, current affects the weight needed to hold bottom. Include the bait and the rest of the rig when checking total casting weight. Check how fish can be landed safely from the pier.
 
 General reference: [Florida Fish and Wildlife Conservation Commission’s saltwater fishing tips](https://myfwc.com/fishing/saltwater/outreach/how-to-fish/).

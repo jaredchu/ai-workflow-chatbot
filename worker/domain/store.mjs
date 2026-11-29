@@ -158,6 +158,18 @@ const aliases = {
   'LC-TRAY-16': ['camp cove tray', 'camp cove trays'],
   'LC-TOOL-17': ['dockside pliers', 'split ring pliers'],
   'LC-SLEEVE-18': ['harbor rod sleeves', 'harbor sleeve'],
+  'LC-HEAD-19': ['pond edge heads'],
+  'LC-BANK-20': ['pond path'],
+  'LC-BANK-21': ['walk-in bass kit'],
+  'LC-HOOK-22': ['rail whiting hook pack', 'whiting hooks'],
+  'LC-PIER-23': ['quiet rail'],
+  'LC-PIER-24': ['channel rail'],
+  'LC-SPOON-25': ['breakline spoon', 'breakline surf lure'],
+  'LC-SURF-26': ['trough walker'],
+  'LC-SURF-27': ['outer bar'],
+  'LC-LEAD-28': ['surfline leader', '40 lb shock leader'],
+  'LC-SINK-29': ['bottomhold sinkers'],
+  'LC-SLEEVE-30': ['longhaul sleeve'],
 };
 
 const searchable = text => text.toLowerCase().replace(/[^a-z0-9-]+/g, ' ').trim();

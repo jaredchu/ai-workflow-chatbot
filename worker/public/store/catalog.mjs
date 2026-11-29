@@ -1,4 +1,5 @@
 import { moreProducts } from './more-products.mjs';
+import { firstBatch } from './first-batch.mjs';
 
 export const categories = ['Rods & reels', 'Starter kits', 'Line & tackle', 'Lures', 'Storage', 'Tools'];
 
@@ -58,6 +59,7 @@ export const products = [
     tip: 'Keep soft plastics in their original bags when storing them alongside other materials.',
   },
   ...moreProducts,
+  ...firstBatch,
 ].map(product => Object.freeze({ ...product, path: '/products/' + product.slug + '/' }));
 
 export const productBySku = new Map(products.map(product => [product.sku, product]));

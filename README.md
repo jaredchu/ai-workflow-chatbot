@@ -11,7 +11,7 @@ or DeepSeek for generation.
 
 ![A customer asks, “I fish from the bank. What should I get?” The robot shop assistant consults the catalog and replies, “The Bank Bass kit. No loan required.”](docs/assets/lantern-cove-shop-assistant-comic.jpg)
 
-**Lantern Cove Tackle** is a fictional shop with 18 products, five shop
+**Lantern Cove Tackle** is a fictional shop with 30 products, five shop
 information pages, and a browser-local cart. Ask what standard shipping
 costs, then follow up with “What about Alaska?” The guide cites the sample
 shipping policy in both answers. Ask it to add two Bank Bass kits and

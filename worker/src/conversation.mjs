@@ -2,7 +2,7 @@ import { ChatError } from '../../src/errors.mjs';
 import { selectProvider } from '../../src/providers.mjs';
 import { catalog } from '../domain/catalog.mjs';
 import { productBySku } from '../public/store/catalog.mjs';
-import { buyingAdvice, componentReply, purchaseBoundary, purchaseContext, updatePurchase } from '../domain/buying.mjs';
+import { buyingAdvice, buyingDetailsReply, purchaseBoundary, purchaseContext, updatePurchase } from '../domain/buying.mjs';
 import { discoveryClarification } from '../domain/catalog-discovery.mjs';
 import {
   acceptedStoreOffer, cartActionsForSources, catalogDetailProduct, cheapestProductReply, citedProductSkus,
@@ -185,7 +185,7 @@ export class Conversation {
       ? { ...shopper, facts: purchase.facts, ...(purchase.reset && { intake: null, products: [], attribute: null }) }
       : shopper;
     const pendingBuying = shopper && nextShopper.intake !== null ? { steps: nextShopper.intake } : undefined;
-    const buying = purchase && (hasCustomSearch || purchase.component || purchase.fullOutfit || pendingBuying
+    const buying = purchase && (hasCustomSearch || purchase.component || purchase.fullOutfit || purchase.facts.outfit === 'new' || pendingBuying
         || freshPurchase && !purchase.facts.setting)
       ? buyingAdvice(subject, pendingBuying, purchase) : undefined;
     if (buying?.reply) {
@@ -239,10 +239,10 @@ export class Conversation {
       const attributeQuery = attribute?.attribute === 'included' ? 'In the package. What is included?' : 'Availability. Is it in stock?';
       let query = context ? `${context}\n${subject}` : subject;
       if (attribute) query = `${target.name}: ${attributeQuery}`;
-      else if (buying) query = `${target.name}: ${buying.component ? 'Price, specifications, package contents. ' : ''}${query}`;
+      else if (buying) query = `${target.name}: ${buying.details ? 'Price, specifications, package contents. ' : ''}${query}`;
       else if (shopPage) query = `${shopPage.title}: ${subject}`;
       else if (discovery) query = `${discovery.names.join(', ')}: ${subject}`;
-      const messages = searchMessages(discovery || buying?.component ? [] : answerState.history, query,
+      const messages = searchMessages(discovery || buying?.details ? [] : answerState.history, query,
         { historyMessages: limits.searchHistoryMessages });
       const budget = !target && purchase?.asksRecommendation ? nextShopper.facts.budget : undefined;
       const eligibleSkus = discovery && new Set(discovery.products.map(item => item.sku));
@@ -260,18 +260,18 @@ export class Conversation {
         filters,
         diverse: true,
       } : undefined;
-      const source = this.searchSource(settings, buying?.component ? sources : undefined);
+      const source = this.searchSource(settings, buying?.details ? sources : undefined);
       let evidence = await retrieve(source, messages, sources, limits, supplemental, primaryOptions);
       this.assertActive(pendingState);
-      if (attribute || cheapest || buying?.component) {
+      if (attribute || cheapest || buying?.details) {
         const grounded = attribute ? productAttributeReply(attribute.attribute, target, evidence, this.catalog)
-          : cheapest ? cheapestProductReply(target, evidence, this.catalog) : componentReply(buying, evidence, this.catalog);
-        const result = grounded ?? (buying?.component
-          ? { ...fallback(this.domain, 'no_evidence'), reply: 'I found a possible component but couldn’t verify its price and details from the product page.' }
+          : cheapest ? cheapestProductReply(target, evidence, this.catalog) : buyingDetailsReply(buying, evidence, this.catalog);
+        const result = grounded ?? (buying?.details
+          ? { ...fallback(this.domain, 'no_evidence'), reply: 'I found a possible match but couldn’t verify its price and details from the product page.' }
           : fallback(this.domain, 'no_evidence'));
         if (result.status === STATUS.ANSWERED) result.cartActions = cartActionsForSources(result.sources, this.catalog);
         return await this.commit(commitState, turnId, text, result, true, {
-          ...nextShopper, attribute: null, ...(buying?.component && { intake: grounded ? buying.pending?.steps ?? null : null }),
+          ...nextShopper, attribute: null, ...(buying?.details && { intake: grounded ? buying.pending?.steps ?? null : null }),
         });
       }
       if (buying) nextShopper = { ...nextShopper, intake: null };
@@ -318,9 +318,9 @@ export class Conversation {
     throw error;
   }
 
-  searchSource(settings, componentSources) {
+  searchSource(settings, productSources) {
     if (settings.knowledge === 'ai-search') return this.env.SUPPORT_SEARCH;
-    if (componentSources) return createFixtureSearch(this.env.ASSETS, componentSources, this.domain);
+    if (productSources) return createFixtureSearch(this.env.ASSETS, productSources, this.domain);
     this.fixture ??= createFixtureSearch(this.env.ASSETS, this.catalog, this.domain);
     return this.fixture;
   }

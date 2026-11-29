@@ -6,6 +6,16 @@ For pond bass near grass edges, the Bank Bass Spinning Kit (LC-BASS-01) is a pra
 
 ## Questions that change the choice
 
+For a first bass outfit for short pond casts, the Pond Path Bass Outfit
+(LC-BANK-20) includes two rigged paddletails and a prelined reel. The Bank Bass
+Spinning Kit leaves lures separate. For a walk-in spot where packed size matters,
+the Walk-In Bass Outfit (LC-BANK-21) comes with a four-piece rod and a 23-inch
+case. Compare each rod’s lure range against the assembled lure.
+
+For someone who already owns the unrigged Pond Edge Paddletails, the Pond Edge
+Jig Heads (LC-HEAD-19) are sized to fit the 3-inch bodies. The head weighs
+1/8 oz before adding the body. Check the weight of the assembled lure.
+
 What are you targeting, and are you fishing open banks, grass edges, or a tight creek? A budget and the gear the shopper already owns help distinguish a full starter setup from a small tackle purchase. A rod-and-reel kit can already include line, while hooks, bait, or lures depend on the package and the intended rig. Check the catalog for what is included.
 
 General reference: [Take Me Fishing’s first fishing gear guide](https://www.takemefishing.org/how-to-fish/fishing-resources/everything-you-need-to-start-fishing/).
