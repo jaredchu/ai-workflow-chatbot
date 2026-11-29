@@ -299,3 +299,7 @@ including the new [two-index buying example](workflow-guide.md#see-both-ai-searc
 - [ProbeStep · Experiment notebook](https://probestep.com/#notebook)
 - [Agents Collab · Notebook entries](https://agents-collab.com/#entries)
 - [ProcLease · How it works](https://proclease.com/#how)
+
+On November 29, 2026, the guide added a snapshot of the author's actual
+Agents Collab settings alongside the reusable starter template.
+[Profile snapshot](../examples/agents-collab.profile.2026-11-29.json)

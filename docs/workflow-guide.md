@@ -72,7 +72,7 @@ draft and can use the cited wording when the draft fails verification.
    shorthand that missed the intended SKU and a follow-up that lost its
    policy context. I added regression checks for both and verified the
    final search query against AI Search.
-   [Sanitized profile](../examples/agents-collab.profile.example.json) ·
+   [My Agents Collab profile (2026-11-29)](../examples/agents-collab.profile.2026-11-29.json) ·
    [Worker tests](../tests/worker-rag.test.mjs)
 4. **ProcLease.** I used temporary Worker previews for the browser checks
    and for queries against real AI Search and DeepSeek. I checked keyboard
@@ -140,11 +140,17 @@ after a successful answer, and it returns the saved reply for repeats of a
 completed turn. I give a fresh reviewer the frozen changes and ask them to
 trace retries, duplicate sends, and new-chat isolation.
 
-The [sanitized Agents Collab profile](../examples/agents-collab.profile.example.json)
-keeps the lead on `inherit` and the delegates on `auto`. Replace the synthetic
-model IDs with yours and choose a private records directory outside the repo.
-Use Agents Collab v0.2.0-preview.1 or a compatible newer release. The cross-file
-scope resolves to High for the implementation and review.
+My profile keeps small changes with the lead and assigns substantial
+implementation to Opus. Astra, Fable, and Opus are review candidates. The
+lead uses `inherit`, and the delegates use `auto`. The cross-file scope
+here resolves to High for implementation and review.
+[My Agents Collab profile (2026-11-29)](../examples/agents-collab.profile.2026-11-29.json)
+
+To adapt the setup, start with the template, enter model IDs available in
+your own tools, and choose a private records directory outside the repo.
+I use `~/Stash`. Use Agents Collab v0.2.0-preview.1 or a compatible newer
+release.
+[Starter template](../examples/agents-collab.profile.example.json) ·
 [Agents Collab reasoning rules](https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.1/skills/agents-collab/references/configuration.md#opt-in-automatic-effort)
 
 ### 4. Verify under a temporary preview
