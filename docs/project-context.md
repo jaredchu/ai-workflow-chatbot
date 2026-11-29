@@ -105,9 +105,9 @@ and premium outfits and all six final recommendations, including the 2 oz
 pier casting limit and the budget cutoff for the light sinker refill.
 
 The [compound shop questions ticket](tickets/answer-multi-subject-questions.md)
-is implemented and verified locally. The preview cited each supported
-subject from its own page and resolved the Alaska follow-up to Shipping.
-Live website-index verification is pending.
+is deployed and verified. The public chat cited separate pages for shipping
+and returns and for the Tideglass reel and shipping. The Alaska follow-up
+used the Shipping citation after both answers.
 
 ### Open tickets
 
@@ -115,7 +115,6 @@ Opus and Astra reviewed the storefront and Worker at [revision `032cc38`](https:
 The 65-test baseline passed. The tickets record source findings and local
 reproductions from that review.
 
-- [Answer all subjects in compound shop questions](tickets/answer-multi-subject-questions.md)
 - [Preserve buying citations with upload-only storefront search](tickets/preserve-upload-only-buying-citations.md)
 
 ## Hosted verification
