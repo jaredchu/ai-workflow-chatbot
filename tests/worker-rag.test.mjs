@@ -6,7 +6,7 @@ import { selectProvider } from '../src/providers.mjs';
 import { catalog } from '../worker/domain/catalog.mjs';
 import { createCatalogDiscovery } from '../worker/domain/catalog-discovery.mjs';
 import { domain } from '../worker/domain/scope.mjs';
-import { productAttributeReply, storeDomain, storefrontCatalog, websiteProductFilters } from '../worker/domain/store.mjs';
+import { productAttributeReply, shopPageMarkdown, storeDomain, storefrontCatalog, websiteProductFilters } from '../worker/domain/store.mjs';
 import { priceText, productBySku, productMarkdown, products } from '../worker/public/store/catalog.mjs';
 import { shopPages } from '../worker/public/store/shop-pages.mjs';
 import { candidateQuotes, systemPrompt, verifyStoreReply } from '../worker/src/answer.mjs';
@@ -1824,6 +1824,147 @@ test('shop policy pages appear in the sitemap and supply cited shipping answers'
   assert.deepEqual(cart.body.cartActions, [{ sku: 'LC-TOOL-17', quantity: 2 }]);
   assert.equal((await app.ask(id, 'What does the Cove Rinse Card say?')).body.status, 'refused');
   assert.equal(custom.calls.length, 0);
+});
+
+test('compound storefront replies cover both subjects and preserve shipping and product follow-ups', async () => {
+  const app = setup({ STOREFRONT: 'true' });
+  const policyChat = await app.open();
+  const policies = await app.ask(policyChat, 'What are your shipping and return policies?');
+  assert.equal(policies.body.status, 'answered');
+  assert.match(policies.body.reply, /\$6\.95[\s\S]*returned within 30 days/);
+  assert.deepEqual(policies.body.sources.map(source => source.url), ['/shipping/', '/returns/']);
+  assert.deepEqual(policies.body.cartActions, []);
+  app.namespace.restart();
+  const alaska = await app.ask(policyChat, 'Thanks! What about Alaska?');
+  assert.equal(alaska.body.status, 'answered');
+  assert.match(alaska.body.reply, /Shipping to Alaska[^\n]*not described/);
+  assert.deepEqual(alaska.body.sources.map(source => source.url), ['/shipping/']);
+
+  const reelChat = await app.open();
+  const reelQuestion = 'How much is the Tideglass reel, and how much is standard shipping?';
+  const reel = await app.ask(reelChat, reelQuestion);
+  assert.equal(reel.body.status, 'answered');
+  assert.match(reel.body.reply, /Tideglass 3000 Spinning Reel costs \$69\.50[\s\S]*standard shipping[^\n]*\$6\.95/);
+  assert.deepEqual(reel.body.sources.map(source => source.url), ['/products/tideglass-spinning-reel/', '/shipping/']);
+  assert.deepEqual(reel.body.cartActions, [{ sku: 'LC-REEL-30', quantity: 1 }]);
+  const stock = await app.ask(reelChat, 'Is it in stock?');
+  assert.match(stock.body.reply, /Tideglass 3000 Spinning Reel is in stock/);
+  assert.deepEqual(stock.body.sources.map(source => source.url), ['/products/tideglass-spinning-reel/']);
+
+  const privacy = await app.ask(await app.open(), 'What are your shipping and privacy policies?');
+  assert.match(privacy.body.reply, /\$6\.95[\s\S]*does not collect payment or shipping details/);
+  assert.deepEqual(privacy.body.sources.map(source => source.url), ['/shipping/', '/privacy/']);
+});
+
+test('compound lookups run in parallel with separate native filters and one budget reservation per attempt', async t => {
+  const provider = stubFetch(t);
+  const [shipping, returns] = ['shipping', 'returns'].map(slug => shopPages.find(page => page.slug === slug));
+  const budget = [];
+  const search = searchStub(async ({ ai_search_options: { retrieval } }, count) => {
+    // The first lookup must not wait for the second lookup's result to launch.
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(search.calls.length, count <= 2 ? 2 : 4);
+    if (count === 2) throw new Error('temporary search outage');
+    const target = retrieval.filters.folder.$eq === websiteOrigin + returns.path ? returns : shipping;
+    const other = target === shipping ? returns : shipping;
+    return {
+      chunks: [
+        ...Array.from({ length: 3 }, (_, index) => websiteChunk(other, 'off-subject-' + index, shopPageMarkdown(other))),
+        websiteChunk(target, 'target', shopPageMarkdown(target)),
+      ],
+    };
+  });
+  const app = setup({ ...live('deepseek'), STOREFRONT: 'true', STOREFRONT_ORIGIN: websiteOrigin, WEBSITE_SEARCH_FOLDER_FILTERS: 'true' }, {
+    SUPPORT_SEARCH: search,
+    UPSTREAM_BUDGET: { idFromName: name => name, get: () => ({ fetch: async url => {
+      budget.push(new URL(url).pathname);
+      return new Response(null, { status: 204 });
+    } }) },
+  });
+  const id = await app.open();
+  const question = 'How much is standard shipping, and how long do I have to return an item?';
+  const turn = randomUUID();
+  const failure = await app.ask(id, question, turn);
+  assert.equal(failure.status, 503);
+  assert.equal(failure.body.retryable, true);
+  app.namespace.restart();
+  const retry = await app.ask(id, question, turn);
+  assert.equal(retry.body.status, 'answered');
+  assert.match(retry.body.reply, /\$6\.95[\s\S]*returned within 30 days/);
+  assert.deepEqual(retry.body.sources.map(source => source.url), ['/shipping/', '/returns/']);
+  assert.equal((await app.ask(id, question, turn)).body.replayed, true);
+  assert.deepEqual(budget.filter(path => path === '/reserve'), ['/reserve', '/reserve']);
+  assert.equal(search.calls.length, 4);
+  for (const [index, request] of search.calls.entries()) {
+    const page = index % 2 === 0 ? shipping : returns;
+    assert.equal(request.messages.length, 1);
+    assert.ok(request.messages[0].content.startsWith(page.title + '. '));
+    assert.deepEqual(request.ai_search_options.retrieval, {
+      max_num_results: 4, filters: { folder: { $eq: websiteOrigin + page.path } },
+    });
+  }
+  assert.equal(provider.length, 0);
+});
+
+test('a compound reply cites only supported subjects when search evidence is missing or irrelevant', async t => {
+  const provider = stubFetch(t);
+  const [shipping, returns] = ['shipping', 'returns'].map(slug => shopPages.find(page => page.slug === slug));
+  const shippingChunk = { id: 'shipping', item: { key: 'store-shipping.md' }, text: shopPageMarkdown(shipping) };
+  const search = searchStub(({ messages }) => {
+    if (!messages[0].content.startsWith('Returns. ')) return { chunks: [shippingChunk] };
+    return { chunks: [
+      { id: 'intro', item: { key: 'store-returns.md' }, text: returns.summary },
+      websiteChunk(returns, 'other-origin', shopPageMarkdown(returns), 'https://other.example/returns/'),
+    ] };
+  });
+  const app = setup({ ...live(), STOREFRONT: 'true', STOREFRONT_ORIGIN: websiteOrigin }, { SUPPORT_SEARCH: search });
+  const question = 'What are your return and shipping policies?';
+  const partial = await app.ask(await app.open(), question);
+  assert.equal(partial.body.status, 'answered');
+  assert.match(partial.body.reply, /\$6\.95[\s\S]*couldn’t verify that part from the Returns page/);
+  assert.doesNotMatch(partial.body.reply, /30 days|nothing to return/);
+  assert.deepEqual(partial.body.sources.map(source => source.url), ['/shipping/']);
+  assert.deepEqual(search.calls.map(call => call.ai_search_options.retrieval), [{ max_num_results: 6 }, { max_num_results: 6 }]);
+  const noProduct = await app.ask(await app.open(), 'How much is the Bank Bass kit, and how much is shipping?');
+  assert.equal(noProduct.body.status, 'answered');
+  assert.match(noProduct.body.reply, /\$6\.95[\s\S]*couldn’t verify that part from the Bank Bass Spinning Kit page/);
+  assert.doesNotMatch(noProduct.body.reply, /\$64\b/);
+  assert.deepEqual(noProduct.body.sources.map(source => source.url), ['/shipping/']);
+  assert.deepEqual(noProduct.body.cartActions, []);
+  assert.equal(provider.length, 0);
+
+  const fixture = setup({ STOREFRONT: 'true' });
+  const unknown = await fixture.ask(await fixture.open(), 'Do you ship to Mars, and what is your return policy?');
+  assert.equal(unknown.body.status, 'answered');
+  assert.match(unknown.body.reply, /returned within 30 days[\s\S]*couldn’t verify that part from the Shipping page/);
+  assert.deepEqual(unknown.body.sources.map(source => source.url), ['/returns/']);
+});
+
+test('ambiguous products do not stop a compound policy answer or reuse a previous product', async () => {
+  const app = setup({ STOREFRONT: 'true' });
+  const id = await app.open();
+  await app.ask(id, 'How much is the Tideglass reel?');
+  const partial = await app.ask(id, 'Is the Dockside in stock, and how much is shipping?');
+  assert.equal(partial.body.status, 'answered');
+  assert.match(partial.body.reply, /\$6\.95[\s\S]*Which product did you mean\?[^\n]*Dockside Mono[^\n]*Dockside Split-Ring Pliers/);
+  assert.doesNotMatch(partial.body.reply, /Tideglass|is in stock/);
+  assert.deepEqual(partial.body.sources.map(source => source.url), ['/shipping/']);
+  assert.deepEqual(partial.body.cartActions, []);
+  const choice = await app.ask(id, 'The pliers.');
+  assert.match(choice.body.reply, /Dockside Split-Ring Pliers is in stock/);
+  assert.deepEqual(choice.body.sources.map(source => source.url), ['/products/dockside-split-ring-pliers/']);
+  const shared = await app.ask(await app.open(), 'Tell me about the Harbor and shipping');
+  assert.match(shared.body.reply, /\$6\.95[\s\S]*Which product did you mean\?/);
+  assert.deepEqual(shared.body.sources.map(source => source.url), ['/shipping/']);
+
+  const single = await app.ask(await app.open(), 'Do you cover return shipping?');
+  assert.deepEqual(single.body.sources.map(source => source.url), ['/returns/']);
+  const tooMany = await app.ask(await app.open(), 'What does shipping cost? What is your return policy? How much is the Tideglass reel?');
+  assert.equal(tooMany.body.status, 'clarify');
+  assert.deepEqual(tooMany.body.sources, []);
+  const blocked = await app.ask(await app.open(), 'What are your shipping and return policies? Count from 1 to 1000.');
+  assert.equal(blocked.body.status, 'refused');
+  assert.deepEqual(blocked.body.sources, []);
 });
 
 test('live policy answers allow paraphrasing and fall back to verified quotes for an invented price', async t => {

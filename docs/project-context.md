@@ -104,6 +104,11 @@ and verified with 36 products. Native website AI Search returned all
 and premium outfits and all six final recommendations, including the 2 oz
 pier casting limit and the budget cutoff for the light sinker refill.
 
+The [compound shop questions ticket](tickets/answer-multi-subject-questions.md)
+is implemented and verified locally. The preview cited each supported
+subject from its own page and resolved the Alaska follow-up to Shipping.
+Live website-index verification is pending.
+
 ### Open tickets
 
 Opus and Astra reviewed the storefront and Worker at [revision `032cc38`](https://github.com/jaredchu/ai-workflow-chatbot/commit/032cc3801e606cf6e52397b329c8143211d6f744).

@@ -1,8 +1,8 @@
 # Retrieve evidence for every subject in a compound shop question
 
-**Status** Open · **Raised by** Astra
+**Status** Implemented and verified locally · **Raised by** Astra
 
-## Current behavior
+## Original behavior
 
 A local check confirmed that “What are your shipping and return policies?”
 selects returns alone. The ordered policy matcher stops at the first match,
@@ -22,7 +22,26 @@ shipping in the same message.
 - Existing single-policy follow-ups, including the Alaska shipping example,
   and the bounded retrieval and answer checks still pass.
 
+## Local verification
+
+The Worker runs two targeted primary searches in parallel for two clear shop
+subjects. Each lookup keeps up to two excerpts and 2,000 characters from its
+approved page. The turn uses the existing paid-attempt reservation and cites
+one verified answer per subject. If only one subject is supported, the guide
+answers it and identifies the gap or asks which product the shopper meant.
+
+The local Wrangler preview cited Shipping and Returns for the $6.95 rate
+and 30-day return window, then cited Shipping alone for “Thanks! What about
+Alaska?” The $69.50 Tideglass reel and shipping each had their own citation.
+The preview also verified that the reel remains the stock referent, ambiguous
+Dockside shorthand leaves the shipping answer intact, and an unsupported
+destination leaves the returns answer intact.
+
+All 111 tests passed. The [Worker regressions](../../tests/worker-rag.test.mjs)
+cover native folder filters, the combined candidate budget, per-source
+verification, and retry and replay after a search outage.
+
 ## Next action
 
-Add compound-query fixtures. Carry all approved topics into evidence
-selection and reserve enough of the existing budget for each topic.
+Deploy and verify both compound answers and the Alaska follow-up against the
+live website index.

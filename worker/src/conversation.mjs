@@ -4,11 +4,12 @@ import { catalog } from '../domain/catalog.mjs';
 import { productBySku } from '../public/store/catalog.mjs';
 import { buyingAdvice, buyingDetailsReply, purchaseBoundary, purchaseContext, updatePurchase } from '../domain/buying.mjs';
 import { discoveryClarification } from '../domain/catalog-discovery.mjs';
+import { compoundPolicyDetail, compoundProductDetail, compoundShippingFollowUp, compoundShopQuestion } from '../domain/compound.mjs';
 import {
   acceptedStoreOffer, cartActionsForSources, catalogDetailProduct, cheapestProductReply, citedProductSkus,
   customDocumentsForQuestion, discoverCatalogQuestion,
   previousStoreTurn, productAttributeReply, productFollowUp, resolveCartRequest, shopPageForQuestion,
-  storeDomain, storefrontCatalog, storefrontSmallTalk, storefrontSubject, websiteProductFilters,
+  storeDomain, storefrontCatalog, storefrontSmallTalk, storefrontSubject, verifiedProductPrice, websiteProductFilters,
 } from '../domain/store.mjs';
 import { reserveUpstreamBudget } from './abuse.mjs';
 import { domain } from '../domain/scope.mjs';
@@ -24,6 +25,18 @@ const STATE_KEY = 'conversation';
 const notFound = () => appError(404, 'conversation_not_found', 'This conversation was not found or has expired. Start a new chat.');
 const reused = () => appError(409, 'turn_mismatch', 'This turn ID was already used with different text.');
 const exhausted = () => appError(429, 'attempts_exhausted', 'This message failed several times. Edit it or try again later.');
+const compoundLimits = {
+  ...limits,
+  maxResults: Math.floor(limits.maxResults / 2),
+  maxEvidenceChars: Math.floor(limits.maxEvidenceChars / 2),
+  maxAnswerChars: Math.floor((limits.maxAnswerChars - 2) / 2),
+};
+
+function simulateMockFailure(settings, attempts) {
+  if (settings.provider === 'mock' && settings.mockFailFirstAttempt && attempts === 1) {
+    throw appError(503, 'upstream_error', 'Simulated provider outage. Retry this message.', { retryable: true });
+  }
+}
 
 function restoreShopper(state, catalog) {
   if (state.shopper) return state.shopper;
@@ -141,13 +154,21 @@ export class Conversation {
     const answerState = freshPurchase ? { ...state, history: [] } : state;
     const shopper = freshPurchase ? { facts: {}, intake: null, products: [], attribute: null, startedAt: state.turns.length }
       : store ? restoreShopper(state, this.catalog) : undefined;
-    const namedProduct = store ? catalogDetailProduct(detail) : null;
+    const compound = store && !offer ? compoundShopQuestion(detail, shopper.products) : undefined;
+    if (compound?.clarify) {
+      const reply = 'Which two of those questions should I start with?';
+      return this.commit(answerState, turnId, text, { status: STATUS.CLARIFY, reply, sources: [] }, false, shopper);
+    }
+    const single = store && !compound;
+    const namedProduct = single ? catalogDetailProduct(detail) : null;
     const grounded = store ? state.turns.findLast(turn => turn.result?.status === STATUS.ANSWERED)?.result : undefined;
-    const followUp = !namedProduct && ['unrelated', 'follow_up'].includes(decision.reason) && grounded?.sources.length === 1;
-    const previousKey = !freshPurchase && followUp ? grounded.sources[0].key : undefined;
-    const namedPage = store ? shopPageForQuestion(detail) : undefined;
-    const hasCustomSearch = store && this.env.KNOWLEDGE_SOURCE === 'ai-search' && typeof this.env.CUSTOM_SEARCH?.search === 'function';
-    const attribute = store && !namedPage ? productFollowUp(detail, shopper.products, shopper.attribute) : undefined;
+    const followUp = single && !freshPurchase && !namedProduct && ['unrelated', 'follow_up'].includes(decision.reason);
+    const previousKey = followUp && grounded
+      ? (grounded.sources.length === 1 ? grounded.sources[0].key : compoundShippingFollowUp(detail, grounded.sources))
+      : undefined;
+    const namedPage = single ? shopPageForQuestion(detail) : undefined;
+    const hasCustomSearch = single && this.env.KNOWLEDGE_SOURCE === 'ai-search' && typeof this.env.CUSTOM_SEARCH?.search === 'function';
+    const attribute = single && !namedPage ? productFollowUp(detail, shopper.products, shopper.attribute) : undefined;
     if (attribute && !attribute.product) {
       const reply = attribute.ambiguity ? discoveryClarification(attribute.ambiguity) : 'Which product do you mean? Please tell me its name.';
       const choices = attribute.ambiguity?.products.slice(0, 4).map(item => item.sku);
@@ -155,9 +176,9 @@ export class Conversation {
         { ...shopper, products: choices ?? (attribute.implicit ? shopper.products : []), attribute: attribute.attribute });
     }
     const explicitProduct = attribute?.product ?? namedProduct;
-    let discovery = store && !namedPage && !explicitProduct ? discoverCatalogQuestion(detail) : undefined;
+    let discovery = single && !namedPage && !explicitProduct ? discoverCatalogQuestion(detail) : undefined;
     const contextualMatch = discovery?.contextual && !discovery.exact;
-    const candidate = store && !namedPage && !explicitProduct && !offer && (!discovery || contextualMatch)
+    const candidate = single && !namedPage && !explicitProduct && !offer && (!discovery || contextualMatch)
       ? updatePurchase(subject, shopper.facts, shopper.intake !== null) : undefined;
     // A short continuation about the same care note can contain a catalog noun
     // such as "sleeve". An explicit product name still starts a product search.
@@ -177,7 +198,7 @@ export class Conversation {
     const comparison = discovery?.kind === 'comparison';
     const cheapest = discovery?.kind === 'cheapest';
     const product = explicitProduct ?? (discovery?.kind === 'product' || cheapest ? discovery.products[0] : undefined);
-    const shopPage = namedPage ?? (store && !product && !discovery && !candidate?.consultation
+    const shopPage = namedPage ?? (single && !product && !discovery && !candidate?.consultation
       ? shopPageForQuestion(detail, previousKey) : undefined);
     const purchase = shopPage || discovery ? undefined : candidate;
     const changed = purchase?.applies;
@@ -201,7 +222,7 @@ export class Conversation {
       const reply = 'I’ll use that for your current shopping request.';
       return this.commit(answerState, turnId, text, { status: 'casual', reply, sources: [] }, false, nextShopper);
     }
-    const knownSubject = product || discovery || shopPage || buying || custom.length > 0 || purchase?.applies;
+    const knownSubject = compound || product || discovery || shopPage || buying || custom.length > 0 || purchase?.applies;
     const smallTalk = store && !knownSubject && ['unrelated', 'greeting'].includes(decision.reason);
     if (decision.status === SCOPE.OFF_TOPIC && !(decision.reason === 'unrelated' && (knownSubject || smallTalk))) {
       return this.commit(state, turnId, text, { status: STATUS.REFUSED, reply: this.domain.messages.refuse, sources: [] }, false);
@@ -226,6 +247,25 @@ export class Conversation {
     try {
       if (settings.upstream) await reserveUpstreamBudget(this.env, visitor);
       this.assertActive(pendingState);
+      if (compound) {
+        simulateMockFailure(settings, attempts);
+        const results = await Promise.all(compound.parts.map(part => this.answerShopPart(part, settings)));
+        const answered = results.filter(part => part.status === STATUS.ANSWERED);
+        const unresolved = results.find(part => part.status !== STATUS.ANSWERED);
+        const sources = answered.flatMap(part => part.sources);
+        const productPart = compound.parts.find(part => !part.page);
+        const choices = productPart?.attribute && productPart.ambiguity?.products.slice(0, 4).map(item => item.sku);
+        const shopperAfter = productPart
+          ? { ...shopper, products: choices || [], attribute: choices ? productPart.attribute : null }
+          : shopper;
+        const result = answered.length ? {
+          status: STATUS.ANSWERED,
+          reply: answered.concat(unresolved ?? []).map(part => part.reply).join('\n\n'),
+          sources,
+          cartActions: cartActionsForSources(sources, this.catalog),
+        } : results.find(part => part.status === STATUS.CLARIFY) ?? fallback(this.domain, 'no_evidence');
+        return await this.commit(commitState, turnId, text, result, true, shopperAfter);
+      }
       if (smallTalk) {
         const raw = await this.complete(buildCasualMessages(state.turns.slice(shopper?.startedAt ?? 0), text), attempts);
         const result = await verifyCasualReply(raw, this.catalog, this.domain,
@@ -318,18 +358,45 @@ export class Conversation {
     throw error;
   }
 
-  searchSource(settings, productSources) {
+  async answerShopPart({ page, product, ambiguity, attribute, text }, settings) {
+    if (ambiguity) return { status: STATUS.CLARIFY, reply: discoveryClarification(ambiguity), sources: [] };
+    if (!page && !product) return { status: STATUS.CLARIFY, reply: 'Which product did you mean?', sources: [] };
+    const label = page?.title ?? product.name;
+    const missing = { ...fallback(this.domain, 'no_evidence'), reply: `I couldn’t verify that part from the ${label} page.` };
+    const targets = this.catalog.filter(entry => page ? entry.policy === page.slug : entry.sku === product.sku);
+    const filters = settings.websiteFolderFilters ? websiteProductFilters(this.catalog, targets) : undefined;
+    const detail = page ? compoundPolicyDetail(page, text) : compoundProductDetail(product, text);
+    const messages = searchMessages([], [label, text, detail?.hint].filter(Boolean).join('. '));
+    const evidence = await retrieve(this.searchSource(settings, targets), messages, targets, compoundLimits, undefined, {
+      candidateLimit: filters ? limits.maxResults : Math.floor(limits.maxCatalogCandidates / 2),
+      filters,
+    });
+    if (attribute) return productAttributeReply(attribute, product, evidence, this.catalog) ?? missing;
+    if (product && /\b(?:price|costs?)\b|^how much\b/i.test(text)) {
+      const verified = verifiedProductPrice(product, evidence, this.catalog);
+      if (!verified) return missing;
+      const { price, document } = verified;
+      return {
+        status: STATUS.ANSWERED, reply: `The ${product.name} costs ${price} in the sample catalog.`,
+        sources: [{ key: document.key, title: document.title, url: document.path }],
+      };
+    }
+    const quote = candidateQuotes(evidence).find(item => item.text.length <= compoundLimits.maxAnswerChars && detail.supports(item.text));
+    if (!quote) return missing;
+    const result = await verifyStoreReply(JSON.stringify({ quotes: [quote.id] }), [quote], evidence, this.catalog, this.domain, compoundLimits);
+    return result.status === STATUS.ANSWERED ? result : missing;
+  }
+
+  searchSource(settings, targets) {
     if (settings.knowledge === 'ai-search') return this.env.SUPPORT_SEARCH;
-    if (productSources) return createFixtureSearch(this.env.ASSETS, productSources, this.domain);
+    if (targets) return createFixtureSearch(this.env.ASSETS, targets, this.domain);
     this.fixture ??= createFixtureSearch(this.env.ASSETS, this.catalog, this.domain);
     return this.fixture;
   }
 
   async generate(settings, { messages, evidence, quotes, history, text, attempts }) {
     if (settings.provider === 'mock') {
-      if (settings.mockFailFirstAttempt && attempts === 1) {
-        throw appError(503, 'upstream_error', 'Simulated provider outage. Retry this message.', { retryable: true });
-      }
+      simulateMockFailure(settings, attempts);
       return mockAnswer(messages, evidence, this.domain);
     }
     const prompt = buildAnswerMessages({ domain: this.domain, history, text, evidence, quotes, historyMessages: limits.promptHistoryMessages });
