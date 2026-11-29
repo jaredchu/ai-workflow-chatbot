@@ -205,6 +205,14 @@ That deployment started with a 200-paid-turn cap and a 500-opening cap per
 UTC day.
 The refreshed privacy and help pages were verified in AI Search.
 
+On 2026-11-29, [source `9aa0a8f`](https://github.com/jaredchu/ai-workflow-chatbot/commit/9aa0a8fafb46aece2ffc32c6bdcafcd6e6d9b834)
+deployed as Worker version `42627342-eee8-48fb-9046-decd81ec1dce` at 100% of
+production traffic. The daily caps are 4,000 paid turns and 500 chat
+openings across the shop, with 400 paid turns and 24 openings per IP.
+The deployment retained both budget epochs and the edge limit of ten
+requests per minute per IP. The public API opened a fresh chat and
+returned the $6.95 standard rate with the shipping citation.
+
 ### Cited policy replies
 
 [Source `8ca3d28`](https://github.com/jaredchu/ai-workflow-chatbot/commit/8ca3d2809c4af5052206327c97da0f926beb8ba6)
