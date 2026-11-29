@@ -2,7 +2,7 @@ import { ChatError } from '../../src/errors.mjs';
 import { selectProvider } from '../../src/providers.mjs';
 import { catalog } from '../domain/catalog.mjs';
 import { productBySku } from '../public/store/catalog.mjs';
-import { buyingAdvice, purchaseBoundary, purchaseContext, updatePurchase } from '../domain/buying.mjs';
+import { buyingAdvice, componentReply, purchaseBoundary, purchaseContext, updatePurchase } from '../domain/buying.mjs';
 import { discoveryClarification } from '../domain/catalog-discovery.mjs';
 import {
   acceptedStoreOffer, cartActionsForSources, catalogDetailProduct, cheapestProductReply, citedProductSkus,
@@ -161,8 +161,9 @@ export class Conversation {
       ? updatePurchase(subject, shopper.facts, shopper.intake !== null) : undefined;
     // A short continuation about the same care note can contain a catalog noun
     // such as "sleeve". An explicit product name still starts a product search.
-    if (contextualMatch && hasCustomSearch && (customDocumentsForQuestion(detail, previousKey).length
-        || shopper.intake !== null && candidate?.consultation)) discovery = undefined;
+    if (contextualMatch && (candidate?.component && candidate.consultation
+        || hasCustomSearch && (customDocumentsForQuestion(detail, previousKey).length
+          || shopper.intake !== null && candidate?.consultation))) discovery = undefined;
     if (discovery?.kind === 'ambiguous') {
       const reply = discoveryClarification(discovery);
       return this.commit(answerState, turnId, text, { status: STATUS.CLARIFY, reply, sources: [] }, false,
@@ -184,7 +185,8 @@ export class Conversation {
       ? { ...shopper, facts: purchase.facts, ...(purchase.reset && { intake: null, products: [], attribute: null }) }
       : shopper;
     const pendingBuying = shopper && nextShopper.intake !== null ? { steps: nextShopper.intake } : undefined;
-    const buying = purchase && (hasCustomSearch || freshPurchase && !purchase.facts.setting)
+    const buying = purchase && (hasCustomSearch || purchase.component || purchase.fullOutfit || pendingBuying
+        || freshPurchase && !purchase.facts.setting)
       ? buyingAdvice(subject, pendingBuying, purchase) : undefined;
     if (buying?.reply) {
       const status = buying.pending ? STATUS.CLARIFY : STATUS.FALLBACK;
@@ -192,7 +194,7 @@ export class Conversation {
         { ...nextShopper, intake: buying.pending?.steps ?? null });
     }
     const custom = hasCustomSearch && !discovery
-      ? (buying ? [buying.document] : customDocumentsForQuestion(subject, shopPage ? undefined : previousKey)).filter(document =>
+      ? (buying ? [buying.document].filter(Boolean) : customDocumentsForQuestion(subject, shopPage ? undefined : previousKey)).filter(document =>
         !this.catalog.some(entry => entry.key === document.key || entry.aliases?.includes(document.key)))
       : [];
     if (changed && !buying && !custom.length && (purchase.factsOnly || decision.reason === 'unrelated' && !purchase.asksRecommendation)) {
@@ -237,10 +239,11 @@ export class Conversation {
       const attributeQuery = attribute?.attribute === 'included' ? 'In the package. What is included?' : 'Availability. Is it in stock?';
       let query = context ? `${context}\n${subject}` : subject;
       if (attribute) query = `${target.name}: ${attributeQuery}`;
-      else if (buying) query = `${target.name}: ${query}`;
+      else if (buying) query = `${target.name}: ${buying.component ? 'Price, specifications, package contents. ' : ''}${query}`;
       else if (shopPage) query = `${shopPage.title}: ${subject}`;
       else if (discovery) query = `${discovery.names.join(', ')}: ${subject}`;
-      const messages = searchMessages(discovery ? [] : answerState.history, query, { historyMessages: limits.searchHistoryMessages });
+      const messages = searchMessages(discovery || buying?.component ? [] : answerState.history, query,
+        { historyMessages: limits.searchHistoryMessages });
       const budget = !target && purchase?.asksRecommendation ? nextShopper.facts.budget : undefined;
       const eligibleSkus = discovery && new Set(discovery.products.map(item => item.sku));
       const sources = shopPage
@@ -257,18 +260,23 @@ export class Conversation {
         filters,
         diverse: true,
       } : undefined;
-      let evidence = await retrieve(this.searchSource(settings), messages, sources, limits, supplemental, primaryOptions);
+      const source = this.searchSource(settings, buying?.component ? sources : undefined);
+      let evidence = await retrieve(source, messages, sources, limits, supplemental, primaryOptions);
       this.assertActive(pendingState);
-      if (attribute || cheapest) {
+      if (attribute || cheapest || buying?.component) {
         const grounded = attribute ? productAttributeReply(attribute.attribute, target, evidence, this.catalog)
-          : cheapestProductReply(target, evidence, this.catalog);
-        const result = grounded ?? fallback(this.domain, 'no_evidence');
+          : cheapest ? cheapestProductReply(target, evidence, this.catalog) : componentReply(buying, evidence, this.catalog);
+        const result = grounded ?? (buying?.component
+          ? { ...fallback(this.domain, 'no_evidence'), reply: 'I found a possible component but couldn’t verify its price and details from the product page.' }
+          : fallback(this.domain, 'no_evidence'));
         if (result.status === STATUS.ANSWERED) result.cartActions = cartActionsForSources(result.sources, this.catalog);
-        return await this.commit(commitState, turnId, text, result, true, { ...nextShopper, attribute: null });
+        return await this.commit(commitState, turnId, text, result, true, {
+          ...nextShopper, attribute: null, ...(buying?.component && { intake: grounded ? buying.pending?.steps ?? null : null }),
+        });
       }
       if (buying) nextShopper = { ...nextShopper, intake: null };
-      const buyingPair = buying && buyingQuotePair(evidence, buying.product, buying.document.key);
-      if (buying && !buyingPair) evidence = evidence.filter(entry => entry.key !== buying.document.key);
+      const buyingPair = buying?.document && buyingQuotePair(evidence, buying.product, buying.document.key);
+      if (buying?.document && !buyingPair) evidence = evidence.filter(entry => entry.key !== buying.document.key);
       if (!evidence.length) return await this.commit(commitState, turnId, text, fallback(this.domain, 'no_evidence'), true, nextShopper);
       const keys = comparison ? discovery.products.map(item => sources.find(entry => entry.sku === item.sku)?.key)
         : discovery?.kind === 'category' ? [...new Set(evidence.map(entry => entry.key))].slice(0, 2) : [];
@@ -310,8 +318,9 @@ export class Conversation {
     throw error;
   }
 
-  searchSource(settings) {
+  searchSource(settings, componentSources) {
     if (settings.knowledge === 'ai-search') return this.env.SUPPORT_SEARCH;
+    if (componentSources) return createFixtureSearch(this.env.ASSETS, componentSources, this.domain);
     this.fixture ??= createFixtureSearch(this.env.ASSETS, this.catalog, this.domain);
     return this.fixture;
   }

@@ -93,6 +93,11 @@ is deployed and verified. The public chat cited exact products, cited both
 sides of a comparison, and verified the lowest-priced spinning reel and
 Storage product against their product pages.
 
+The [component shopping ticket](tickets/honor-component-shopping-intent.md)
+is implemented and locally verified. The Worker keeps the component and
+budget through follow-ups, asks for missing fit details, and uses the
+whole-setup price for full outfits. Production verification is pending.
+
 ### Open tickets
 
 Opus and Astra reviewed the storefront and Worker at [revision `032cc38`](https://github.com/jaredchu/ai-workflow-chatbot/commit/032cc3801e606cf6e52397b329c8143211d6f744).
@@ -100,7 +105,6 @@ The 65-test baseline passed. The tickets record source findings and local
 reproductions from that review.
 
 - [Expand the storefront catalog and price range](tickets/expand-storefront-catalog.md)
-- [Honor component requests before choosing a full kit](tickets/honor-component-shopping-intent.md)
 - [Answer all subjects in compound shop questions](tickets/answer-multi-subject-questions.md)
 - [Preserve buying citations with upload-only storefront search](tickets/preserve-upload-only-buying-citations.md)
 

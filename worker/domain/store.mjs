@@ -231,7 +231,7 @@ export function productAttributeReply(attribute, product, evidence, manifest) {
   };
 }
 
-export function cheapestProductReply(product, evidence, manifest) {
+export function verifiedProductPrice(product, evidence, manifest) {
   const price = priceText(product.price);
   const document = manifest.find(entry => entry.sku === product.sku);
   if (!document) return;
@@ -247,6 +247,13 @@ export function cheapestProductReply(product, evidence, manifest) {
     }
   }
   if (prices.size !== 1 || !prices.has(price)) return;
+  return { price, document };
+}
+
+export function cheapestProductReply(product, evidence, manifest) {
+  const verified = verifiedProductPrice(product, evidence, manifest);
+  if (!verified) return;
+  const { price, document } = verified;
   return {
     status: 'answered',
     reply: 'The lowest-priced match is ' + product.name + ' at ' + price + ' in the sample catalog.',
