@@ -94,9 +94,9 @@ sides of a comparison, and verified the lowest-priced spinning reel and
 Storage product against their product pages.
 
 The [component shopping ticket](tickets/honor-component-shopping-intent.md)
-is implemented and locally verified. The Worker keeps the component and
-budget through follow-ups, asks for missing fit details, and uses the
-whole-setup price for full outfits. Production verification is pending.
+is deployed and verified. The public chat kept the component and budget
+through a shipping detour and a rod-fit follow-up, surfaced the surf lure
+gap, and applied the whole-setup price to a full-outfit request.
 
 ### Open tickets
 

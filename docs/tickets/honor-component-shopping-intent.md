@@ -1,6 +1,6 @@
 # Honor component requests before choosing a full kit
 
-**Status** Implemented and verified locally · **Raised by** Astra
+**Status** Deployed and verified · **Raised by** Astra
 
 ## Original behavior
 
@@ -59,7 +59,24 @@ The [Worker regressions](../../tests/worker-rag.test.mjs) cover the bundled
 fixture, native website and upload search doubles, missing or stale
 evidence, fit and budget follow-ups, and the full-outfit controls.
 
-## Next action
+## Production verification
 
-Verify the bank, pier, surf, and full-outfit cases in the public chat after
-deployment, including the product links and a fit follow-up.
+On 2026-11-29, the source deployed as Worker version
+`4f9faf60-39a3-4cbc-ba2b-c3f0b5c51ae0` with 100% of production traffic.
+[Deployed source `301f4ca`](https://github.com/jaredchu/ai-workflow-chatbot/commit/301f4ca07a31eedce2fdfa521bcd762287237509)
+
+- The bank bass question under $20 cited the $7.50 Pond Edge Paddletails
+  and disclosed that hooks are sold separately.
+- The pier whiting question under $25 cited the $12.50 Terminal Tackle
+  Set and the pier playbook. It called out the size 2/0 hooks and asked
+  which hook size the shopper uses with their bait.
+- The open-beach surf question reported the lure gap and offered to
+  discuss a bait rig. The full-outfit request applied the $20 limit
+  and cited the $64 Bank Bass Spinning Kit after the budget rose to $80.
+- A $10 lure request survived a shipping detour. The bot asked for the
+  rod rating and the assembled lure weight, then checked 1/4 oz against
+  a 1/8–5/8 oz range. It rejected the $13.50 rocky-cover jig at $10 and
+  cited it when the shopper raised the budget to $15.
+
+All four cited product pages returned HTTP 200 and displayed the
+prices used in the chat.
