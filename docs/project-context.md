@@ -144,6 +144,16 @@ empty after cleanup. The same Worker version continued to serve the 23
 indexed website pages. A fresh public chat again cited the shipping page
 for both standard shipping and Alaska.
 
+On 2026-11-30, Cloudflare's Worker inventory confirmed that
+`tackle-shop-catalog` and `tackle-shop-website` had no active bindings.
+The six original catalog files matched Git byte for byte. The six older
+fallback files were archived to NAS and passed SHA-256 verification before
+both legacy instances were deleted. The remaining indexes returned the
+$6.95 shipping policy and the bank playbook in direct searches. A fresh
+public consultation cited both the $64.00 Bank Bass kit and the playbook.
+For a future fallback, create a separate instance and populate it from a
+current storefront export. [Fallback setup](../README.md#deploy-to-cloudflare)
+
 ### Off-site Markdown
 
 The [bank](buying-playbooks/bank-fishing.md), [pier](buying-playbooks/pier-fishing.md),

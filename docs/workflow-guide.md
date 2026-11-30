@@ -87,6 +87,22 @@ draft and can use the cited wording when the draft fails verification.
    [Hosted verification](project-context.md#hosted-verification) ·
    [Earlier storefront sync script](../scripts/sync-store-search.mjs)
 
+### Start with local product and policy data
+
+Use the local catalog and policies while the site is in development. Lantern
+Cove uses the same data to build the storefront pages and the bundled search
+fixture, so the chatbot can answer before the website is ready.
+[Product catalog](../worker/public/store/catalog.mjs) ·
+[Shop policies](../worker/public/store/shop-pages.mjs)
+
+If you need real Cloudflare AI Search before the website is ready, generate
+Markdown from the same data and upload it to a temporary upload-only index.
+Point the preview's `SUPPORT_SEARCH` binding at that index and set
+`WEBSITE_SEARCH_FOLDER_FILTERS=false`. Once the crawler can reach the
+site, verify a product price and a policy citation in the website index,
+then switch `SUPPORT_SEARCH` to it.
+[Deployment and upload setup](../README.md#deploy-to-cloudflare)
+
 <a id="try-the-finished-chatbot"></a>
 
 ## Try the original Node.js demo
