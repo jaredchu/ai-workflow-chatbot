@@ -162,6 +162,11 @@ lead uses `inherit`, and the delegates use `auto`. The cross-file scope
 here resolves to High for implementation and review.
 [My Agents Collab profile (2026-11-29)](../examples/agents-collab.profile.2026-11-29.json)
 
+For the later storefront updates, I used R1-Team with Astra and Neon.
+The December 6 snapshot includes that recipe and the current writer and
+review routing.
+[My Agents Collab profile (2026-12-06)](../examples/agents-collab.profile.2026-12-06.json)
+
 To adapt the setup, start with the template, enter model IDs available in
 your own tools, and choose a private records directory outside the repo.
 I use `~/Stash`. Use Agents Collab v0.2.0-preview.1 or a compatible newer

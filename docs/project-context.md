@@ -313,3 +313,7 @@ including the new [two-index buying example](workflow-guide.md#see-both-ai-searc
 On November 29, 2026, the guide added a snapshot of the author's actual
 Agents Collab settings alongside the reusable starter template.
 [Profile snapshot](../examples/agents-collab.profile.2026-11-29.json)
+
+The December 6 snapshot records the profile used for the later storefront
+updates, including the R1-Team pairing of Astra and Neon.
+[Latest profile snapshot](../examples/agents-collab.profile.2026-12-06.json)
