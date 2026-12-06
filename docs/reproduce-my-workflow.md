@@ -21,8 +21,9 @@ npx --yes wrangler@4.113.0 dev --local --ip 127.0.0.1 --port 8787
 1. Open [the local storefront](http://127.0.0.1:8787/) and choose **Ask the guide**.
 2. Ask **How much does standard shipping cost?** The reply should cite the
    shipping policy and show the sample $6.95 rate.
-3. In the same chat, ask **What about Alaska?** The reply should explain that
-   the standard rate applies to the contiguous United States.
+3. In the same chat, ask **What about Alaska?** The reply should cite the
+   shipping policy again and explain that the standard rate applies to the
+   contiguous United States.
 
 Press `Ctrl+C` in the terminal when you are done. Continue below to reproduce
 my full development setup, or see the [README](../README.md#run-it-locally) for
