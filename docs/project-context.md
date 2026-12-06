@@ -421,4 +421,6 @@ updates, including the R1-Team pairing of Astra and Neon.
 The [workflow reproduction guide](reproduce-my-workflow.md) records the four
 CLIs and skill setup, the Agents Collab profile and its Editorials and
 Reviewers recipes, and example prompts from project context through release
-verification.
+verification. Its [mock storefront quickstart](reproduce-my-workflow.md#quickstart-try-the-mock-storefront)
+runs the local Worker with pinned Wrangler and the bundled catalog before the
+four-CLI setup.

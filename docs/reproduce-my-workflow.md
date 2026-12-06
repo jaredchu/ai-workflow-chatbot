@@ -6,6 +6,28 @@ evidence, bring in Editorials or Reviewers through Agents Collab, and use
 ProcLease for previews. The chatbot runs on the Cloudflare Worker described
 in the [starter README](../README.md).
 
+## Quickstart: try the mock storefront
+
+With Git and Node.js 24, you can run Lantern Cove locally with the bundled
+catalog and deterministic mock replies. This quickstart needs no Cloudflare
+login, API keys, or AI coding CLIs.
+
+```sh
+git clone https://github.com/jaredchu/ai-workflow-chatbot.git
+cd ai-workflow-chatbot
+npx --yes wrangler@4.113.0 dev --local --ip 127.0.0.1 --port 8787
+```
+
+1. Open [the local storefront](http://127.0.0.1:8787/) and choose **Ask the guide**.
+2. Ask **How much does standard shipping cost?** The reply should cite the
+   shipping policy and show the sample $6.95 rate.
+3. In the same chat, ask **What about Alaska?** The reply should explain that
+   the standard rate applies to the contiguous United States.
+
+Press `Ctrl+C` in the terminal when you are done. Continue below to reproduce
+my full development setup, or see the [README](../README.md#run-it-locally) for
+more demo scenarios.
+
 ## 1. Install and sign in to the four CLIs
 
 These are the versions I checked on macOS arm64 on December 6, 2026.
