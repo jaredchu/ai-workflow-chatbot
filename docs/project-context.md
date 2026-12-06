@@ -303,6 +303,9 @@ Production still served the November 29 version after the run.
 
 ### December 6 production release
 
+The rollout is complete. The [GitHub release `storefront-2026-12-06`](https://github.com/jaredchu/ai-workflow-chatbot/releases/tag/storefront-2026-12-06)
+records the production Worker version and smoke test results.
+
 On 2026-12-06, the tested storefront checkout deployed as Worker version
 `21d27d95-b814-42ee-b0b2-ef2fbd6d8d9c`. Cloudflare reported 100% of traffic
 on this version. The live binding configuration matched the preceding version,
