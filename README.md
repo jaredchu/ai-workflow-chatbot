@@ -25,9 +25,9 @@ the live shop and includes the original Node.js support-chat exercise.
 The tags `demo-start` and `demo-finished` mark that exercise's snapshots.
 **The LiveChatAI integration on my CV is a separate project.**
 
-[Reproduce my Codex-led setup](docs/reproduce-my-workflow.md) with Codex,
-Claude Code, Antigravity CLI, Grok Build, my Agents Collab profile, and example
-prompts.
+[Reproduce my Codex-led setup](docs/reproduce-my-workflow.md) with four CLIs,
+Context Docs, ProbeStep, Agents Collab, and ProcLease. The setup includes my
+collaboration profile and example prompts.
 
 ## Run it locally
 

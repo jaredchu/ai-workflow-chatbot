@@ -8,7 +8,7 @@ setup and deployment instructions. The LiveChatAI integration on my CV
 is a separate project.
 
 [Reproduce my Codex-led setup](reproduce-my-workflow.md) for the four CLIs,
-the Agents Collab profile and backend, and the prompts I use to steer a task.
+all four skills, my Agents Collab profile, and the prompts I use to steer a task.
 
 I use AI for implementation and review. I keep responsibility for what the
 code must guarantee, which checks can prove it, and whether to ship. My global

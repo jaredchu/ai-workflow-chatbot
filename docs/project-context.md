@@ -419,5 +419,6 @@ updates, including the R1-Team pairing of Astra and Neon.
 [Latest profile snapshot](../examples/agents-collab.profile.2026-12-06.json)
 
 The [workflow reproduction guide](reproduce-my-workflow.md) records the four
-CLI versions, the Agents Collab backend version, and example prompts for
-implementation, review, and release verification.
+CLIs and skill setup, the Agents Collab profile and its Editorials and
+Reviewers recipes, and example prompts from project context through release
+verification.

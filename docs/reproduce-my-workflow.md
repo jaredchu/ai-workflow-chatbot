@@ -1,9 +1,10 @@
 # Reproduce my Codex-led workflow
 
 This is the development setup behind the [chatbot walkthrough](workflow-guide.md).
-Start in Codex, use a named Agents Collab recipe when you want another agent,
-and give each turn an outcome to check. The chatbot runs on the Cloudflare
-Worker described in the [starter README](../README.md).
+I start in Codex with Context Docs, use ProbeStep when a decision needs
+evidence, bring in Editorials or Reviewers through Agents Collab, and use
+ProcLease for previews. The chatbot runs on the Cloudflare Worker described
+in the [starter README](../README.md).
 
 ## 1. Install and sign in to the four CLIs
 
@@ -33,7 +34,34 @@ launch native subagents with the Astra model in the profile. If a model or its
 reasoning control is unavailable, report it before using a different setup.
 [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents)
 
-## 2. Install Agents Collab and load my profile
+## 2. Install the four workflow skills
+
+### Context Docs
+
+I use Context Docs `0.2.10` and its adoption helper `0.1.17` from the
+`v0.2.10` release. Install `skills/context-docs` and
+`skills/adopt-context-docs` together in `~/.agents/skills/` using the pinned
+guide. In this chatbot repo, `AGENTS.md` already points Codex to
+[`docs/project-context.md`](project-context.md). I read it at the start and
+update it after a decision, handoff, or verified release. Use the adoption
+helper when setting up those conventions in a new repo.
+[Context Docs installation for Codex](https://github.com/jaredchu/context-docs/blob/v0.2.10/docs/getting-started.md#install-in-codex)
+
+### ProbeStep
+
+I use ProbeStep when a check can change what we do next. In the chatbot
+walkthrough I compare the same follow-up with and without the earlier export
+exchange. That check establishes when the answer needs conversation history.
+My installed `SKILL.md` matches the [checkpoint revision](https://github.com/jaredchu/probestep/blob/1fe29cb1b1b0277e3efc8b8e17d7053bac1547e3/skills/probestep/SKILL.md).
+For an identical copy, use the [manual installation instructions](https://github.com/jaredchu/probestep/blob/v0.1.0-preview.2/README.md#clone-the-preview-for-manual-installation)
+and check out that revision before linking the skill folder. For the packaged
+preview, run this from the project root.
+
+```sh
+npx skills add jaredchu/probestep@v0.1.0-preview.2 --skill probestep --agent codex
+```
+
+### Agents Collab and my profile
 
 I use the Agents Collab skill `v0.2.0-preview.8` with the separate `0.1.7`
 record backend. The skill installer needs Node.js 22.20+ and Git. The
@@ -82,6 +110,33 @@ this snapshot your default on a fresh setup, copy it there with mode `0600`.
 To try it for one task, specify `examples/agents-collab.profile.2026-12-06.json`
 from the repo root. Relative paths work from the current working directory.
 
+### ProcLease
+
+I use ProcLease `0.1.12` to give local previews an expiry. Install the CLI
+and its Codex skill using the pinned instructions, then check
+`proclease --version`. The storefront preview also needs Wrangler `4.113.0`,
+as shown in the [starter README](../README.md#run-it-locally).
+[ProcLease 0.1.12 installation](https://github.com/jaredchu/proclease/blob/v0.1.12/README.md#install) ·
+[Install the Codex skill](https://github.com/jaredchu/proclease/blob/v0.1.12/README.md#install-the-skill)
+
+From the chatbot repo root, use an unused loopback port and a key for this
+preview. Run the tests, open the local storefront, and check the behavior
+you changed. The default Worker preview uses the mock provider and bundled
+catalog.
+
+```sh
+node --test &&
+  proclease run --owner codex --task chatbot-preview --key chatbot-preview-1 --ttl 15m \
+    --url http://127.0.0.1:4180 --wait-for-port 4180 --wait-timeout 30s \
+    -- wrangler dev --ip 127.0.0.1 --port 4180 --show-interactive-dev-session=false &&
+  curl -fsS http://127.0.0.1:4180/api/info
+```
+
+Keep the returned job ID. When verification is done, stop that job with
+`proclease stop JOB_ID`, check its state with `proclease list --all --json`,
+and confirm the URL no longer responds. Use a new key for a deliberately new
+preview.
+
 ## 3. Use the named recipes from Codex
 
 Run `codex` from the project root. I usually ask for the work or name a recipe
@@ -90,11 +145,15 @@ and candidate order. The lead keeps the current model and effort. Delegates use
 `auto` unless the prompt requests a supported effort. If Codex does not pick up
 the recipe, invoke `$agents-collab` explicitly for that task.
 
+I call `E-Team` **Editorials**. It is my preferred recipe for natural,
+in-depth writing. I call the `R*-Team` recipes **Reviewers**. Each review
+recipe selects the reviewers listed for that team in the profile.
+
 | What I ask for | How the profile routes it |
 | --- | --- |
 | A small change | The current Codex lead handles it |
 | Substantial implementation | Opus through Claude Code by default |
-| `E-Team` to write | Fable first, then Astra as the configured fallback. One writer takes the assignment |
+| `E-Team` for editorial writing | Fable first, then Astra as the configured fallback. One writer takes the assignment |
 | `R1-Team` to review | Astra in Codex and Neon through `agy`. This pair reviewed the storefront fixes |
 | `R4-Team` to review | Opus through Claude Code and Grok through `grok` |
 
@@ -109,6 +168,24 @@ to exercise Claude and Grok.
 I usually give Codex a short request and name the team when I want a specific
 review. These examples assume my default profile is already set up. I send
 each request as a separate turn and adapt it to the current result.
+
+**Start from project context.**
+
+```text
+Read the project context and pick up the chatbot follow-up work. Use the recorded acceptance criteria and tell me what is still unverified.
+```
+
+**Check the assumption that could change the fix.**
+
+```text
+Before changing the chatbot, compare the same follow-up with and without the earlier turns. Tell me what the result says about where conversation state should live.
+```
+
+**Have Editorials write.**
+
+```text
+Have E-Team write a natural, in-depth walkthrough of this feature. Explain why each step matters and ground it in what we actually tested.
+```
 
 **Start a review.**
 
@@ -134,6 +211,12 @@ Have R1-Team do one more round on the latest fixes and their regression tests.
 Define the supported scenarios, acceptable outcomes, and release blockers for ai-workflow-chatbot. Keep the hard checks, relax brittle wording assertions, and rerun the full suite without another R1-Team round.
 ```
 
+**Verify a temporary preview.**
+
+```text
+Start a local preview for 15 minutes, check the shipping follow-up and cart confirmation, then stop the preview and verify it is closed.
+```
+
 **Check the live behavior.**
 
 ```text
@@ -151,11 +234,6 @@ Deploy the verified checkout, confirm the active Worker version, and run a quick
 ```text
 Commit and push the deployed fixes and regression tests. Tag the deployed commit and publish a GitHub release with the active Worker version and smoke test results.
 ```
-
-For a writer assignment, I name the team and the behavior to preserve. For
-example, “Have E-Team implement the follow-up fix. Keep the
-same turn ID on retry and add a regression covering one saved reply.” I ask
-for review after the changes and test outputs are ready to freeze.
 
 The [four-skill walkthrough](workflow-guide.md#the-four-skill-walkthrough)
 shows how I record the task in Context Docs, test an assumption with ProbeStep,
