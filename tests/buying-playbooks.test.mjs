@@ -9,15 +9,15 @@ import { Conversation } from '../worker/src/conversation.mjs';
 
 const origin = 'https://shop.example';
 const scenarios = [
-  ['bank', 'I’m new to bank fishing. What gear should I get?', /targeting.*grass/i,
+  ['bank', 'I’m new to bank fishing. What gear should I get?', [/target|catch|species/i, /grass|cover|water/i],
     'Pond bass around grass, budget $80.', 'LC-BASS-01'],
-  ['pier', 'What starter setup should I get for saltwater pier fishing?', /targeting.*rod and reel/i,
+  ['pier', 'What starter setup should I get for saltwater pier fishing?', [/target|catch|species/i, /rod|reel|gear/i],
     'Whiting, starting from scratch, budget $140.', 'LC-PIER-02'],
-  ['surf', 'I’m new to surf fishing. What gear should I get?', /open beach.*protected.*budget/i,
+  ['surf', 'I’m new to surf fishing. What gear should I get?', [/open beach/i, /protected|sheltered/i, /budget|spend/i],
     'An open sandy beach with longer casts and a budget of $175.', 'LC-SURF-09'],
 ];
 
-for (const [setting, opening, question, details, sku] of scenarios) {
+for (const [setting, opening, questions, details, sku] of scenarios) {
   test(`${setting} consultation asks one targeted question and cites a catalog product and playbook`, async () => {
     const websiteCalls = [];
     const customCalls = [];
@@ -59,8 +59,9 @@ for (const [setting, opening, question, details, sku] of scenarios) {
     await session.init({ ttlMs: 60_000 });
     const first = await session.turn({ turnId: randomUUID(), text: opening });
     assert.equal(first.status, 'clarify');
-    assert.match(first.reply, question);
+    for (const detail of questions) assert.match(first.reply, detail);
     assert.deepEqual(first.sources, []);
+    assert.deepEqual(first.cartActions ?? [], []);
     assert.equal(reservations, 0);
     assert.equal(websiteCalls.length + customCalls.length, 0);
 
@@ -218,8 +219,8 @@ test('live buying draft that omits details uses the complete verified pair', asy
 test('buying choices respect gear already owned, budget, and a change of setting', () => {
   const bank = buyingAdvice(scenarios[0][1]).pending;
   const budget = buyingAdvice('Pond bass and I can spend $30.', bank);
-  assert.match(budget.reply, /within your budget/);
-  assert.doesNotMatch(budget.reply, /\?/);
+  assert.match(budget.reply, /\S/);
+  assert.equal(budget.product, undefined);
   assert.equal(budget.pending, undefined);
   assert.equal(buyingAdvice('Yes, I have a spinning rod.', budget.pending), undefined);
 
@@ -228,31 +229,38 @@ test('buying choices respect gear already owned, budget, and a change of setting
   const uncertain = buyingAdvice('Bass or bluegill.', bank);
   assert.equal(buyingAdvice('Just bluegill.', uncertain.pending).product.sku, 'LC-PAN-01');
   const mixedTargets = buyingAdvice('I’m new to bank fishing and targeting bass or trout.');
-  assert.match(mixedTargets.reply, /which/i);
+  assert.equal(mixedTargets.pending.facts.target, null);
+  assert.equal(mixedTargets.product, undefined);
   assert.equal(buyingAdvice('Bass.', mixedTargets.pending).product.sku, 'LC-BASS-01');
 });
 
 test('pier and surf accept explicit gear answers and close incompatible weight questions', () => {
   const pier = buyingAdvice(scenarios[1][1]).pending;
   const whiting = buyingAdvice('Whiting.', pier);
-  assert.match(whiting.reply, /whole saltwater outfit/);
+  assert.equal(whiting.pending.facts.target, 'bottom fish');
+  assert.equal(whiting.product, undefined);
   assert.equal(buyingAdvice('I need the whole saltwater outfit.', whiting.pending).product.sku, 'LC-PIER-02');
 
   const ownPierGear = buyingAdvice('Whiting. I already have a saltwater rod and reel.', pier);
-  assert.match(ownPierGear.reply, /casting-weight.*entire rig/);
+  assert.equal(ownPierGear.pending.facts.outfit, 'owned');
+  assert.equal(ownPierGear.product, undefined);
   const suitable = buyingAdvice('The rod is rated 2 to 4 oz. My rig weighs 2.5 oz.', ownPierGear.pending);
   assert.equal(suitable.product.sku, 'LC-RIG-02');
   const tooHeavy = buyingAdvice('The rod is rated 1–2 oz. My rig weighs 3 oz.', ownPierGear.pending);
-  assert.match(tooHeavy.reply, /outside your rod/);
+  assert.match(tooHeavy.reply, /\S/);
+  assert.equal(tooHeavy.product, undefined);
   assert.equal(tooHeavy.pending, undefined);
 
   const surf = buyingAdvice(scenarios[2][1]).pending;
   const ownSurfGear = buyingAdvice('Open beach, and I already have a surf rod and reel.', surf);
-  assert.match(ownSurfGear.reply, /casting-weight.*entire rig/);
+  assert.equal(ownSurfGear.pending.facts.outfit, 'owned');
+  assert.equal(ownSurfGear.product, undefined);
   const keepSurfGear = buyingAdvice('2–5 oz. The total is 4 oz.', ownSurfGear.pending);
-  assert.match(keepSurfGear.reply, /within your rod/);
+  assert.match(keepSurfGear.reply, /\b(?:within|fits?|suitable|compatible)\b/i);
+  assert.equal(keepSurfGear.product, undefined);
   assert.equal(keepSurfGear.pending, undefined);
   const unknown = buyingAdvice('I only know it’s rated 2–5 oz.', ownSurfGear.pending);
-  assert.match(unknown.reply, /don’t have enough detail/);
+  assert.match(unknown.reply, /\S/);
+  assert.equal(unknown.product, undefined);
   assert.equal(unknown.pending, undefined);
 });

@@ -43,7 +43,9 @@ cheaper?” Open a cited product page for its specifications and stock.
 Use Enter to send a message and Shift+Enter to add a line.
 Ask “Add two Bank Bass kits to my cart” and confirm using the button in the
 reply. Open **Cart** to change quantities or remove items. This demo stores
-the cart in the browser and ends before checkout.
+the cart in the browser and ends before checkout. Cart changes use the
+[Web Locks API](https://www.w3.org/TR/web-locks/) to coordinate tabs on HTTPS
+or localhost, with an IndexedDB transaction where Web Locks is unavailable.
 
 For a retry check, launch `wrangler dev --var MOCK_FAIL_FIRST_ATTEMPT:true`.
 Each in-scope search-and-answer turn fails once, then can be retried.
@@ -73,7 +75,9 @@ together.
 5. Retrying uses the same turn ID. A completed turn returns the saved reply.
 
 Details and acceptance checks are in the
-[support harness guide](docs/support-harness.md).
+[support harness guide](docs/support-harness.md). The
+[storefront release contract](docs/support-harness.md#storefront-release-contract)
+lists supported scenarios, acceptable outcomes, and release blockers.
 
 <a id="reuse-it-as-a-chatbot-starter"></a>
 
@@ -183,14 +187,28 @@ wrangler dev --env live --var CHAT_ACCESS_MODE:code --var TURNSTILE_REQUIRED:fal
 
 ## Adapt it to another domain
 
+- Keep `STOREFRONT=true` for storefront pages and set
+  `LANTERN_COVE_ADVISOR=false` in the Worker environment for your own domain.
+  This disables the sample fishing consultations, compound policy rules, and
+  sample playbooks. To keep those consultations while changing the sample
+  catalog, update the SKU references in
+  [the buying profiles](worker/domain/buying.mjs).
 - Replace `worker/domain/scope.mjs` with your assistant name, domain terms,
   follow-up terms, refusal and fallback text, and sample prompts.
 - Update `worker/public/store/catalog.mjs` with your products, specifications,
-  stock, and prices. Edit `worker/public/store/shop-pages.mjs` for shop
+  stock, and prices. Use the optional `types` array for shopping terms such
+  as `line` and `mono` that should identify a product family independently
+  of its name. Set `path` to a route such as `/products/desks/walnut/` for a
+  custom product URL. The catalog supplies the leading and trailing slashes,
+  and the `slug` still identifies the search document.
+  Edit `worker/public/store/shop-pages.mjs` for shop
   information. Set the assistant’s cart aliases in `worker/domain/store.mjs`
-  and update the storefront template and photos.
+  and update the policy question patterns, storefront template, and photos
+  for your sample.
 - Rebuild and publish the site. Recrawl or sync it into your AI Search
-  instance and set its `instance_name` in `wrangler.jsonc`.
+  instance and set its `instance_name` in `wrangler.jsonc`. The build removes
+  retired generated pages under `/products/` and prunes their empty parent
+  directories. Neighboring files are preserved.
 
 The scope engine, retrieval adapter, and provider adapter contain no
 shop-specific rules. Update the domain tables in `tests/worker-rag.test.mjs`

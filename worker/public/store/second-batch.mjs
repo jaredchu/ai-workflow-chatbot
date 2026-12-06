@@ -1,6 +1,6 @@
 export const secondBatch = [
   {
-    sku: 'LC-MONO-31', slug: 'alder-run-light-mono', name: 'Alder Run Light Mono',
+    sku: 'LC-MONO-31', types: ['line', 'mono', 'monofilament'], slug: 'alder-run-light-mono', name: 'Alder Run Light Mono',
     category: 'Line & tackle', price: 550, stock: 30, image: 30, badge: '',
     summary: 'Clear 4 lb mono for light panfish and creek-trout outfits.',
     description: 'A light nylon main line for small spinning reels. It matches the factory line strength on the Panfish Starter Kit and Backwater Creek Trout Kit.',
@@ -10,6 +10,7 @@ export const secondBatch = [
   },
   {
     sku: 'LC-SPIN-32', slug: 'creekbend-spinner-refill', name: 'Creekbend Spinner Refill',
+    types: ['lure'],
     category: 'Lures', price: 895, stock: 24, image: 31, badge: '',
     summary: 'Four ultralight inline spinners for tight creeks and stocked ponds.',
     description: 'The small blades spin on a steady retrieve. This pack replaces the 1/16 oz spinners supplied with the Backwater Creek Trout Kit.',
@@ -18,7 +19,7 @@ export const secondBatch = [
     tip: 'When using another rod, check its lure rating against the spinner and any hardware you add.',
   },
   {
-    sku: 'LC-SINK-33', slug: 'slackwater-sinker-refill', name: 'Slackwater Sinker Refill',
+    sku: 'LC-SINK-33', types: ['sinker'], slug: 'slackwater-sinker-refill', name: 'Slackwater Sinker Refill',
     category: 'Line & tackle', price: 895, stock: 26, image: 32, badge: '',
     summary: 'Six light pyramid sinkers for bottom rigs in mild pier current.',
     description: 'Smaller weights replenish light pier setups, including the 3/4 oz sinkers supplied with the Quiet Rail Outfit.',
@@ -29,6 +30,7 @@ export const secondBatch = [
   },
   {
     sku: 'LC-NET-34', slug: 'rail-reach-landing-net', name: 'Rail Reach Landing Net',
+    types: ['net'],
     category: 'Tools', price: 4200, stock: 12, image: 33, badge: '',
     summary: 'A drop net for landing fish from an elevated pier rail.',
     description: 'Lower the hoop to the water, guide the fish over the mesh, and use the bridle to lift vertically when the path is clear.',
@@ -38,6 +40,7 @@ export const secondBatch = [
   },
   {
     sku: 'LC-RIG-35', slug: 'washline-single-drop-rigs', name: 'Washline Single-Drop Rigs',
+    types: ['rig'],
     category: 'Line & tackle', price: 950, stock: 28, image: 34, badge: '',
     summary: 'Two pre-tied hook rigs for casting bait from an open beach.',
     description: 'A single drop keeps the hook above the sinker. The swivel and snap are already fitted for anglers who have a rod, reel and sinkers.',
@@ -46,7 +49,7 @@ export const secondBatch = [
     tip: 'Match the hook to the bait and check the whole baited rig against the rod’s casting range.',
   },
   {
-    sku: 'LC-ROD-36', slug: 'longstrand-bait-rod', name: 'Longstrand Bait Rod',
+    sku: 'LC-ROD-36', types: ['rod', 'bait rod'], slug: 'longstrand-bait-rod', name: 'Longstrand Bait Rod',
     category: 'Rods & reels', price: 11200, stock: 10, image: 35, badge: '',
     summary: 'A two-piece surf bait rod for anglers keeping their spinning reel.',
     description: 'This medium-heavy rod is built for bottom bait rigs. Check the reel foot against the seat and the complete casting load against the published total range.',

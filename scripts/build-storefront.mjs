@@ -1,5 +1,5 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { lstat, mkdir, readFile, readdir, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { categories, priceText, products } from '../worker/public/store/catalog.mjs';
 import { shopPages } from '../worker/public/store/shop-pages.mjs';
@@ -57,7 +57,7 @@ function card(product) {
     product.path + '">' + tile(product) + (product.badge ? '<span class="product-badge">' + escape(product.badge) + '</span>' : '') +
     '</a><div class="card-copy"><p class="kicker">' + escape(product.category) + '</p><h3><a href="' + product.path + '">' +
     escape(product.name) + '</a></h3><p class="summary">' + escape(product.summary) + '</p><div class="card-bottom"><strong>' +
-    priceText(product.price) + '</strong>' + addButton(product) + '</div></div></article>';
+    priceText(product.price) + '</strong>' + (product.stock ? addButton(product) : '<span>Out of stock</span>') + '</div></div></article>';
 }
 
 const filters = ['All gear', ...categories].map((name, index) => '<button type="button" data-filter="' +
@@ -82,8 +82,9 @@ for (const product of products) {
     escape(product.name) + '</h1><p class="detail-summary">' + escape(product.summary) +
     '</p><p class="detail-price">' + priceText(product.price) + '</p><p class="availability">' +
     (product.stock ? 'In stock' : 'Out of stock') + ' · SKU ' + escape(product.sku) + '</p>' +
-    '<div class="purchase"><label>Quantity<input data-quantity type="number" inputmode="numeric" min="1" max="' +
-    product.stock + '" value="1"></label>' + addButton(product) + '</div><button class="text-button" type="button" data-guide data-guide-prompt="' +
+    (product.stock ? '<div class="purchase"><label>Quantity<input data-quantity type="number" inputmode="numeric" min="1" max="' +
+      product.stock + '" value="1"></label>' + addButton(product) + '</div>' : '') +
+    '<button class="text-button" type="button" data-guide data-guide-prompt="' +
     escape('What should I know about the ' + product.name + '?') + '">Ask the guide about this product ↗</button></div></div>' +
     '<div class="detail-sections"><section><h2>About this product</h2><p>' + escape(product.description) +
     '</p><h3>In the package</h3><p>' + escape(product.includes) + '</p><h3>On the water</h3><p>' +
@@ -121,3 +122,34 @@ const listedPaths = ['/', ...[...products, ...shopPages].map(item => item.path)]
 await writeFile(join(root, 'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
   listedPaths.map(path => '  <url><loc>' + escape(origin + path) + '</loc></url>').join('\n') + '\n</urlset>\n');
 await writeFile(join(root, 'robots.txt'), 'User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ' + origin + '/sitemap.xml\n');
+
+// Retire only product pages previously emitted by this builder. Leave
+// hand-written pages and other files in those directories alone.
+const productRoot = join(root, 'products');
+const currentProductPages = new Set(products.map(product => join(root, product.path, 'index.html')));
+await mkdir(productRoot, { recursive: true });
+const productFiles = (await lstat(productRoot)).isDirectory()
+  ? await readdir(productRoot, { recursive: true, withFileTypes: true }) : [];
+for (const entry of productFiles) {
+  if (!entry.isFile() || entry.name !== 'index.html') continue;
+  const folder = entry.parentPath;
+  const index = join(folder, entry.name);
+  if (currentProductPages.has(index)) continue;
+  const html = await readFile(index, 'utf8');
+  const block = /<script type="application\/json" id="product-data">([\s\S]*?)<\/script>/.exec(html);
+  if (!block) continue;
+  let data;
+  try { data = JSON.parse(block[1]); } catch { continue; }
+  if (data?.['@type'] !== 'Product' || !data.sku || typeof data.url !== 'string') continue;
+  const canonical = URL.parse(data.url);
+  const publicPath = '/' + relative(root, folder).split(sep).join('/');
+  if (!canonical || !['http:', 'https:'].includes(canonical.protocol) || canonical.search || canonical.hash
+      || canonical.pathname.replace(/\/$/, '') !== new URL(publicPath, origin).pathname) continue;
+  await unlink(index);
+  for (let directory = folder; directory !== productRoot; directory = dirname(directory)) {
+    try { await rmdir(directory); } catch (error) {
+      if (error.code === 'ENOTEMPTY' || error.code === 'EEXIST') break;
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+}

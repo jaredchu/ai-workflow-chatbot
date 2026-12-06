@@ -1,4 +1,5 @@
 import { domain } from '../domain/scope.mjs';
+import { lanternCoveAdvisorEnabled, storeDomain } from '../domain/store.mjs';
 import { appError, assertReady, errorResponse, json, limits, readSettings } from './config.mjs';
 import { Conversation } from './conversation.mjs';
 import { AbuseBudget, edgeClientKey, publicVisitorKey, reservePublicConversation, validateSiteOrigin, verifyTurnstile } from './abuse.mjs';
@@ -32,6 +33,7 @@ async function route(request, env, pathname) {
   const settings = readSettings(env);
   if (pathname === '/api/info') {
     allow(request, 'GET');
+    const assistant = lanternCoveAdvisorEnabled(env) ? storeDomain : domain;
     return json(200, {
       provider: settings.provider,
       knowledge: settings.knowledge,
@@ -39,8 +41,8 @@ async function route(request, env, pathname) {
       turnstileSiteKey: settings.turnstileRequired ? env.TURNSTILE_SITE_KEY : undefined,
       ready: settings.issues.length === 0,
       issues: settings.issues,
-      assistant: { name: domain.name, tagline: domain.tagline },
-      samplePrompts: domain.samplePrompts,
+      assistant: { name: assistant.name, tagline: assistant.tagline },
+      samplePrompts: assistant.samplePrompts,
       maxTextChars: limits.maxTextChars,
     });
   }

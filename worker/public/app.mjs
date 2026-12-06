@@ -87,10 +87,10 @@ function append(role, content, { status, sources = [], cartActions = [] } = {}, 
     button.type = 'button';
     button.className = 'button assistant-add';
     button.textContent = 'Add ' + quantity + ' × ' + product.name;
-    button.addEventListener('click', () => {
-      if (!addToCart(sku, quantity)) return;
-      button.textContent = 'Added to cart';
+    button.addEventListener('click', async () => {
       button.disabled = true;
+      if (await addToCart(sku, quantity)) button.textContent = 'Added to cart';
+      else button.disabled = false;
     });
     item.append(button);
   }
@@ -213,8 +213,11 @@ function renderChallenge() {
 }
 
 function resetChallenge() {
-  if (challengeWidget === undefined) return;
   challengeToken = undefined;
+  if (challengeWidget === undefined) {
+    if (guide.open) void infoReady.then(renderChallenge).catch(() => {});
+    return;
+  }
   verification.hidden = false;
   window.turnstile.reset(challengeWidget);
 }
@@ -333,7 +336,6 @@ newChat.addEventListener('click', () => {
   const draft = chat.phase === 'restart' ? chat.pending?.text ?? '' : '';
   remember(newChatSession());
   resetChallenge();
-  if (siteKey) verification.hidden = false;
   renderSession();
   input.value = draft;
   input.focus();

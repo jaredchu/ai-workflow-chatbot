@@ -1,6 +1,6 @@
 export const moreProducts = [
   {
-    sku: 'LC-ROD-70', slug: 'drift-spinning-rod', name: 'Drift 7-Foot Spinning Rod',
+    sku: 'LC-ROD-70', types: ['rod', 'spinning rod'], slug: 'drift-spinning-rod', name: 'Drift 7-Foot Spinning Rod',
     category: 'Rods & reels', price: 7900, stock: 12, image: 6, badge: '',
     summary: 'A packable, all-around rod for freshwater bank fishing.',
     description: 'This three-piece graphite rod suits soft plastics, small jigs and light crankbaits. A medium-power blank gives you enough backbone for bass while keeping the tip responsive.',
@@ -9,7 +9,7 @@ export const moreProducts = [
     tip: 'Pair it with a 2500 or 3000 spinning reel and check the ferrules before every session.',
   },
   {
-    sku: 'LC-REEL-30', slug: 'tideglass-spinning-reel', name: 'Tideglass 3000 Spinning Reel',
+    sku: 'LC-REEL-30', types: ['reel', 'spinning reel'], slug: 'tideglass-spinning-reel', name: 'Tideglass 3000 Spinning Reel',
     category: 'Rods & reels', price: 6950, stock: 15, image: 7, badge: '',
     summary: 'A mid-size spinning reel for ponds, rivers and calm inshore water.',
     description: 'An aluminum spool and adjustable front drag make it a versatile companion for medium-power rods. The ambidextrous handle swaps sides without a separate tool.',
@@ -18,7 +18,7 @@ export const moreProducts = [
     tip: 'Rinse with fresh water after inshore use and let the reel dry before storage.',
   },
   {
-    sku: 'LC-TROUT-08', slug: 'backwater-creek-trout-kit', name: 'Backwater Creek Trout Kit',
+    sku: 'LC-TROUT-08', types: ['outfit'], slug: 'backwater-creek-trout-kit', name: 'Backwater Creek Trout Kit',
     category: 'Starter kits', price: 5800, stock: 11, image: 8, badge: '',
     summary: 'A light setup for small streams and stocked trout ponds.',
     description: 'A compact cork-handled rod and size 1000 reel fit tight creek banks. The kit includes four small inline spinners with different blade finishes.',
@@ -27,7 +27,7 @@ export const moreProducts = [
     tip: 'Check the water’s hook rules and try a steady retrieve across the current.',
   },
   {
-    sku: 'LC-SURF-09', slug: 'south-jetty-surf-kit', name: 'South Jetty Surf Kit',
+    sku: 'LC-SURF-09', types: ['outfit'], slug: 'south-jetty-surf-kit', name: 'South Jetty Surf Kit',
     category: 'Starter kits', price: 14900, stock: 7, image: 9, badge: '',
     summary: 'A two-piece saltwater outfit for beaches and open jetties.',
     description: 'The 10-foot rod provides room for longer casts with a bottom rig. The 5000-size reel holds 30 lb braid for fishing sandy surf and open shorelines.',
@@ -36,7 +36,7 @@ export const moreProducts = [
     tip: 'Use only the weight needed to hold bottom and leave room behind you before casting.',
   },
   {
-    sku: 'LC-LEAD-15', slug: 'clearwater-fluorocarbon-leader', name: 'Clearwater Fluorocarbon Leader',
+    sku: 'LC-LEAD-15', types: ['leader'], slug: 'clearwater-fluorocarbon-leader', name: 'Clearwater Fluorocarbon Leader',
     category: 'Line & tackle', price: 1395, stock: 28, image: 10, badge: '',
     summary: 'Clear 15 lb leader material for light inshore and freshwater rigs.',
     description: 'This abrasion-resistant fluorocarbon spool is sized for short leaders. Use it between your main line and lure when fishing clear water or working near rocks.',
@@ -45,7 +45,7 @@ export const moreProducts = [
     tip: 'Check the leader for rough spots after it brushes pilings or rocks.',
   },
   {
-    sku: 'LC-MONO-10', slug: 'dockside-mono-10lb', name: 'Dockside Mono 10 lb',
+    sku: 'LC-MONO-10', types: ['line', 'mono', 'monofilament'], slug: 'dockside-mono-10lb', name: 'Dockside Mono 10 lb',
     category: 'Line & tackle', price: 995, stock: 26, image: 11, badge: '',
     summary: 'Easy-handling monofilament for everyday spinning setups.',
     description: 'The smoke-brown nylon has enough stretch to cushion short surges. It works as main line for pond bass or backing under braid.',
@@ -55,6 +55,7 @@ export const moreProducts = [
   },
   {
     sku: 'LC-JIG-13', slug: 'mudline-craw-jig-set', name: 'Mudline Craw Jig Set',
+    types: ['lure'],
     category: 'Lures', price: 1350, stock: 19, image: 12, badge: '',
     summary: 'Three skirted football jigs for fishing rocky bass cover.',
     description: 'The wide heads balance on rock and gravel while silicone skirts and craw trailers add movement on a slow drag.',
@@ -64,6 +65,7 @@ export const moreProducts = [
   },
   {
     sku: 'LC-LURE-14', slug: 'silverwake-minnow-set', name: 'Silverwake Minnow Set',
+    types: ['lure'],
     category: 'Lures', price: 1895, stock: 16, image: 13, badge: '',
     summary: 'A trio of shallow-running hard minnows for open water.',
     description: 'A small diving lip lets these hard baits run above submerged grass. The set covers silver-blue, natural perch and pale shad finishes.',
@@ -73,6 +75,7 @@ export const moreProducts = [
   },
   {
     sku: 'LC-PLAS-15', slug: 'pond-edge-paddletails', name: 'Pond Edge Paddletails',
+    types: ['lure'],
     category: 'Lures', price: 750, stock: 30, image: 14, badge: '',
     summary: 'Six compact soft swimbaits for fish holding along a bank.',
     description: 'The ribbed bodies move with a slow retrieve. Olive and plum colors make it easy to try a natural or higher-contrast presentation.',
@@ -99,7 +102,7 @@ export const moreProducts = [
     tip: 'Rinse and dry the tool after saltwater trips.',
   },
   {
-    sku: 'LC-SLEEVE-18', slug: 'harbor-rod-sleeve', name: 'Harbor Rod Sleeve',
+    sku: 'LC-SLEEVE-18', types: ['sleeve', 'rod sleeve'], slug: 'harbor-rod-sleeve', name: 'Harbor Rod Sleeve',
     category: 'Storage', price: 1150, stock: 23, image: 17, badge: '',
     summary: 'An expandable woven cover for rods in transit.',
     description: 'The mesh sleeve keeps guides and line from snagging on other rods while you move between the car and the water.',

@@ -6,7 +6,8 @@ import { domain } from './scope.mjs';
 export const storeDomain = {
   ...domain,
   purpose: 'choosing tackle and understanding Lantern Cove’s sample shop policies',
-  blockedPatterns: [...domain.blockedPatterns,
+  samplePrompts: ['Tell me about the Bank Bass Spinning Kit.', 'Which 20 lb line should I buy for pier fishing?'],
+  blockedPatterns: [...(domain.blockedPatterns ?? []),
     /^(?:(?:please|(?:can|could|would) you)\s+)*(?:solve|calculate)\b[^.!?\n]{0,40}(?:\bmath(?:ematics)?\b|\d)/i],
   messages: {
     ...domain.messages,
@@ -14,6 +15,10 @@ export const storeDomain = {
     fallback: 'I couldn’t find that in the shop information. A product name or a bit more detail might help.',
   },
 };
+
+export function lanternCoveAdvisorEnabled(env) {
+  return env.STOREFRONT === 'true' && env.LANTERN_COVE_ADVISOR !== 'false';
+}
 
 const smallTalk = [
   [/^(?:hi|hello|hey)(?: there)?$|^good (?:morning|afternoon|evening)$/, 'Hey! What are you fishing for? I can help you pick tackle or answer a shop question.'],
@@ -70,7 +75,7 @@ export function shopProductMarkdown(data, href) {
     }
     return '- ' + property.name + ': ' + property.value;
   });
-  return ['# ' + data.name, '## Overview', data.name + ' costs $' + data.offers.price + '.',
+  return ['# ' + data.name, '## Overview', data.name + ' costs ' + priceText(Math.round(Number(data.offers.price) * 100)) + '.',
     data.description, 'SKU: ' + data.sku,
     data.offers.availability.endsWith('/InStock') ? 'Availability: In stock.' : 'Availability: Out of stock.',
     '## Specifications', ...facts, '## Source', 'Product page: ' + href].join('\n') + '\n';
@@ -79,7 +84,7 @@ export function shopProductMarkdown(data, href) {
 const policyQuestions = [
   ['privacy', /^cookies?[?.!]*$|\b(?:privacy|personal data|personal information|browser cookies?|use cookies?|cookies? on (?:this|the) site|chat history|delete (?:my )?(?:chat|data)|stor(?:e|ed|es|ing) (?:my )?(?:chats?|messages?))\b/i],
   ['returns', /\b(?:return policy|returns?|refunds?|exchanges?|warranty|damaged (?:item|order))\b/i],
-  ['shipping', /\b(?:ship(?:ping|ped|s)?|deliver(?:y|ies|ed)?|tracking|dispatch(?:ed)?)\b/i],
+  ['shipping', /\b(?:ship(?:ping|ped|s)?|deliver(?:y|ies|ed)?|tracking|dispatch(?:ed)?|mail(?:ed|ing)? (?:it |(?:my|the) order )?to)\b/i],
   ['contact', /\b(?:contact (?:the )?(?:shop|store|you)|customer service|shop support|support email|phone number|report a bug)\b/i],
   ['about', /\b(?:about (?:lantern cove|the shop|the store)|where (?:is|are) (?:the shop|the store|you) (?:based|located)|shop hours|store hours|who (?:runs|owns) (?:the shop|lantern cove))\b/i],
 ];
@@ -112,7 +117,7 @@ export function customDocumentsForQuestion(text, previousKey) {
 
 export function storefrontCatalog(origin) {
   const base = origin ? new URL(origin).origin : null;
-  const aliasesFor = path => base ? [base + path, base + path.slice(0, -1)] : [];
+  const aliasesFor = path => base ? [base + path, base + (path.endsWith('/') ? path.slice(0, -1) : path + '/')] : [];
   const productEntries = products.map(product => ({
     key: 'shop-' + product.slug + '.md',
     title: product.name,
@@ -186,7 +191,7 @@ const aliases = {
   'LC-MONO-31': ['alder run mono', '4 lb mono'],
   'LC-SPIN-32': ['creekbend spinners', 'trout spinner refill'],
   'LC-SINK-33': ['slackwater sinkers', 'light sinker refill'],
-  'LC-NET-34': ['rail reach net', 'pier drop net'],
+  'LC-NET-34': ['rail reach net', 'pier drop net', 'drop net'],
   'LC-RIG-35': ['washline rigs', 'surf single drop rigs'],
   'LC-ROD-36': ['longstrand', 'longstrand surf rod'],
 };
@@ -199,8 +204,10 @@ export const discoverCatalogQuestion = catalogDiscovery.question;
 
 function namedProduct(text) {
   const name = searchable(text.replace(/^the\s+/i, ''));
-  const matches = products.filter(product => productNames.get(product.sku).includes(name));
-  return matches.length === 1 ? matches[0] : undefined;
+  const exact = products.filter(product => productNames.get(product.sku).includes(name));
+  if (exact.length) return exact.length === 1 ? exact[0] : undefined;
+  const match = catalogDiscovery.identify(text);
+  return match?.exact && match.kind === 'product' ? match.products[0] : undefined;
 }
 
 export function citedProductsMatch(text, sources, manifest) {
@@ -213,7 +220,8 @@ export function citedProductsMatch(text, sources, manifest) {
 
 export function catalogDetailProduct(text) {
   const question = /^(?:what (?:should i know about|are the specs for) (.+?)|(?:what does|how much does) (.+?) cost|(?:what is the price of|how much is) (.+?)|is (.+?) in stock)[?.!]*$/i.exec(text);
-  const subject = question?.slice(1).find(Boolean);
+  const browsing = /^i(?:['’]m| am) (?:browsing|looking at|considering) (.+?)[.!]\s+what (?:kind of [^.!?]+? is (?:it|(?:this|that) (?:kit|product)) (?:intended|designed) for|can i use it for)[?.!]*$/i.exec(text);
+  const subject = question?.slice(1).find(Boolean) ?? browsing?.[1];
   return subject ? namedProduct(subject) : null;
 }
 
@@ -224,7 +232,7 @@ export function citedProductSkus(sources, manifest) {
 
 export function productFollowUp(text, skus, pending) {
   const included = /^(?:what(?:['’]s| is) included(?: (?:with|in) (.+?))?|what does (.+?) come with|what comes with (.+?))[?.!]*$/i.exec(text);
-  const stock = /^(?:is|are) (.+?) in stock[?.!]*$/i.exec(text);
+  const stock = /^(?:is|are) (.+?) (?:in stock|available(?: (?:for purchase|to buy))?(?: (?:right now|now|today))?)[?.!]*$/i.exec(text);
   const attribute = included ? 'included' : stock ? 'stock' : pending;
   if (!attribute) return;
   const explicit = Boolean(included || stock);
@@ -250,11 +258,168 @@ export function productFollowUp(text, skus, pending) {
   return { attribute, product, implicit, ambiguity };
 }
 
+export function productAttributeQuery(attribute) {
+  return attribute === 'included' ? 'In the package. What is included?' : 'Availability. Is it in stock?';
+}
+
+const calendarDate = String.raw`(?:\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}(?:/\d{2,4})?|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:,\s*\d{4})?)`;
+const weekday = String.raw`(?:(?:last|this|next)\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day`;
+const dayPart = '(?:morning|afternoon|evening)';
+const timeZone = String.raw`(?:[ecmp](?:[sd])?t|utc|gmt|[+-]\d{2}:?\d{2})`;
+const clockTime = String.raw`(?:\d{1,2}:\d{2}(?:\s*[ap]m)?|\d{1,2}\s*[ap]m)(?:\s+(?:${timeZone}|\(${timeZone}\)))?`;
+const stockDay = String.raw`(?:${weekday}(?:(?:,\s*|\s+)${calendarDate}|\s+${dayPart})?|${calendarDate}|(?:this|yesterday|tomorrow)\s+${dayPart}|today|tomorrow|yesterday)`;
+const stockDate = String.raw`(?:${stockDay}(?:(?:,\s*|\s+)(?:at\s+)?${clockTime})?|${clockTime}(?:(?:,\s*|\s+)(?:on\s+)?${stockDay})?)`;
+const stockUpdate = /^(?:as of|effective|updated(?: on)?)\s+/;
+const stockDatePrefix = new RegExp(String.raw`^${stockDate}(?:\s*[:,]\s*|\s+)`);
+const otherStockDate = /^.+?(?:,|(?<!\d):(?!\d))\s*(?:\d{4},\s*)?/;
+const abbreviatedMonth = /\b(jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.(?=\s+\d{1,2}\b)/gi;
+const dottedMeridiem = /(\d{1,2}(?::\d{2})?)\s*([ap])\.m\./gi;
+const normalizeFact = text => text.toLowerCase().replace(/\s+/g, ' ').trim();
+const stockIdentities = new Map(products.flatMap(product => {
+  const sku = product.sku.toLowerCase();
+  return [[normalizeFact(product.name).replace(/^the\s+/, ''), sku], [sku, sku]];
+}));
+const stockIdentity = '(?:' + [...stockIdentities.keys()].sort((a, b) => b.length - a.length)
+  .map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')';
+const skuPrefix = String.raw`\bsku(?:\s*:\s*|\s+)`;
+const skuLabel = skuPrefix + String.raw`([\w-]+)`;
+const leadingSku = new RegExp('^' + skuLabel + '\\b');
+const leadingIdentity = new RegExp(String.raw`^(${stockIdentity})(?![\w-])`);
+const stockMention = new RegExp(String.raw`(?<![\w-])(${stockIdentity})(?![\w-])`, 'g');
+const trailingSku = new RegExp(String.raw`(?:^\s*|\s*[·;]\s*)${skuLabel}[.!?]?$`);
+const availabilityQualifier = /^(?:\s+(?:until|through|as of)\b[^,;.!?]+?)?\s+for\s+(.+)/;
+const pronounSubject = String.raw`(?:(?:this |these )?(?:items?|products?)|it|they|this|these)\b`;
+const stockPronoun = new RegExp('^' + pronounSubject);
+const nextStockSubject = String.raw`(?:the\s+)?(?:${stockIdentity}(?![\w-])|sku\b|${pronounSubject})`;
+const stockClauseBoundary = new RegExp(
+  String.raw`\s*;(?!\s*${skuPrefix}[\w-]+[.!?]?$)\s*|,?\s+(?:but|whereas|while)\s+|(?:[:,]\s*|\s*[-–—]\s*)(?=(?:please\s+)?(?:try|see|consider|shop|ask|order|choose|use|look\s+for)\s)`,
+);
+const stockConjunction = new RegExp(String.raw`(?:,\s*(?:and\s+)?|\s+and\s+)(?=${nextStockSubject})`);
+const stockCopula = /^(?:\s*[:–—]\s*|\s+-\s+|\s+(?:(isn['’]t|aren['’]t)|is|are)\s+|['’](?:s|re)\s+)/;
+const stockStatus = /^(?:availability:\s*)?(?:(?:currently|temporarily|now|all|both|still)\s+)*(in stock|out of stock|not (?:currently )?(?:in stock|available)|no longer (?:in stock|available)|sold out|unavailable)\b(.*)$/;
+const pageProductPronoun = /^(?:this|these|items?|products?)\b/;
+const listingStatus = /^(?:on sale|featured|listed|also (?:sold|listed|available))\b/;
+const alternativeIntroduction = /^(?:we|our shop|the shop)\s+(?:also\s+)?(?:sell|carry|offer|stock)\b/;
+
+function stockSubject(text) {
+  const statement = text.replace(/^the\s+/, '');
+  const sku = leadingSku.exec(statement);
+  if (sku) return { sku: sku[1], rest: statement.slice(sku[0].length) };
+  const identity = leadingIdentity.exec(statement);
+  if (identity) return { sku: stockIdentities.get(identity[1]), rest: statement.slice(identity[0].length) };
+}
+
+function stockStatement(clause) {
+  const update = stockUpdate.exec(clause);
+  if (!update) return clause;
+  const rest = clause.slice(update[0].length);
+  const date = stockDatePrefix.exec(rest);
+  if (date) return rest.slice(date[0].length);
+  const label = otherStockDate.exec(rest);
+  const firstProduct = [...rest.matchAll(stockMention)][0];
+  if (firstProduct && !label) {
+    const named = rest.slice(firstProduct.index);
+    const subject = stockSubject(named);
+    if (subject && stockStatus.test(afterStockSubject(subject.rest))) return named;
+  }
+  if (!label) return clause;
+  // A colon can end a product label rather than the time prefix.
+  return rest.slice(firstProduct && firstProduct.index < label[0].length ? firstProduct.index : label[0].length);
+}
+
+function afterStockSubject(text) {
+  const verb = stockCopula.exec(text);
+  return verb ? (verb[1] ? 'not ' : '') + text.slice(verb[0].length) : text;
+}
+
+function hasStockPredicate(statement) {
+  const subject = stockSubject(statement);
+  const pronoun = !subject && stockPronoun.exec(statement);
+  const predicate = subject?.rest ?? (pronoun ? statement.slice(pronoun[0].length) : '');
+  return stockStatus.test(afterStockSubject(predicate));
+}
+
+function* stockClauses(line) {
+  for (const clause of normalizeFact(line).split(stockClauseBoundary)) {
+    const updated = stockStatement(clause).replace(/^both\s+/, '');
+    let parts = updated.split(stockConjunction);
+    if (alternativeIntroduction.test(updated)) {
+      // A coordinated availability clause can follow the list of introduced products.
+      const firstStatus = parts.findIndex((part, index) => index > 0 && hasStockPredicate(part));
+      const end = firstStatus < 0 ? parts.length : firstStatus;
+      yield { statement: parts.slice(0, end).join(' '), subjectSkus: [] };
+      parts = parts.slice(end);
+    }
+    const group = [];
+    for (const part of parts) {
+      const statement = part.replace(/^the\s+/, '');
+      const subject = stockSubject(statement);
+      if (subject) group.push(subject.sku);
+      if (subject && /^[.!?\s]*$/.test(subject.rest)) continue;
+      yield { statement, subject, subjectSkus: group.splice(0) };
+    }
+  }
+}
+
+function excerptStockStates(text, requestedSku) {
+  const states = [];
+  let antecedents = [requestedSku];
+  let productDetails = false;
+  const lines = text.replace(abbreviatedMonth, '$1').replace(dottedMeridiem, '$1 $2m').split('\n');
+  for (const rawLine of lines) {
+    const markdownLine = rawLine.trim();
+    if (!markdownLine) continue;
+    if (/^#/.test(markdownLine)) {
+      antecedents = [requestedSku];
+      productDetails = /^#{2,}\s+(?:about this product|specifications|in the package|on the water)\b/i.test(markdownLine);
+      continue;
+    }
+    const descriptive = productDetails || /^[-*]\s+/.test(markdownLine);
+    for (const line of sentences(markdownLine)) {
+      for (const { statement, subject, subjectSkus } of stockClauses(line)) {
+        if (/^availability\s*:/.test(statement)) antecedents = [requestedSku];
+        const pronoun = !subject && stockPronoun.exec(statement);
+        const status = subject ? afterStockSubject(subject.rest)
+          : pronoun ? afterStockSubject(statement.slice(pronoun[0].length)) : statement;
+        const match = stockStatus.exec(status);
+        if (subjectSkus.length && (!descriptive || match || listingStatus.test(status))) antecedents = subjectSkus;
+        if (!match) {
+          if (!subject && alternativeIntroduction.test(statement)) {
+            const mentioned = new Set([...statement.matchAll(stockMention)].map(([, name]) => stockIdentities.get(name)));
+            if (mentioned.size) antecedents = [...mentioned];
+          }
+          continue;
+        }
+        const [, wording, continuation] = match;
+        const skuSuffix = trailingSku.exec(continuation);
+        const forProduct = availabilityQualifier.exec(continuation)?.[1];
+        const scopedSku = (forProduct && stockSubject(forProduct)?.sku) || skuSuffix?.[1];
+        const implicitSkus = pronoun && !pageProductPronoun.test(pronoun[0]) ? antecedents : [requestedSku];
+        const matching = subjectSkus.length ? subjectSkus.includes(requestedSku)
+          : scopedSku ? scopedSku === requestedSku : implicitSkus.includes(requestedSku);
+        if (scopedSku && !subject) antecedents = [scopedSku];
+        if (!matching) continue;
+        const positive = wording === 'in stock';
+        if (positive && scopedSku && scopedSku !== requestedSku) continue;
+        const statusTail = skuSuffix ? continuation.slice(0, skuSuffix.index) : continuation;
+        if (!positive || !/[^.\s!?]/.test(statusTail)) states.push(positive ? 'in stock' : 'out of stock');
+      }
+    }
+  }
+  return states;
+}
+
 export function productAttributeReply(attribute, product, evidence, manifest) {
   const value = attribute === 'included' ? product.includes : product.stock ? 'In stock' : 'Out of stock';
   const document = manifest.find(entry => entry.sku === product.sku);
-  const normalized = text => text.toLowerCase().replace(/\s+/g, ' ').trim();
-  if (!document || !evidence.some(item => item.key === document.key && normalized(item.text).includes(normalized(value)))) return;
+  if (!document) return;
+  const excerpts = evidence.filter(item => item.key === document.key).map(item => item.text);
+  if (attribute === 'included') {
+    if (!excerpts.some(text => normalizeFact(text).includes(normalizeFact(value)))) return;
+  } else {
+    const states = excerpts.flatMap(text => excerptStockStates(text, product.sku.toLowerCase()));
+    if (!states.length || states.some(state => state !== value.toLowerCase())) return;
+  }
   return {
     status: 'answered',
     reply: attribute === 'included' ? product.name + ' includes ' + value : product.name + ' is ' + value.toLowerCase() + ' in the sample catalog.',
@@ -266,7 +431,10 @@ export function productPriceFromLine(product, text) {
   const line = text.trim().replace(/^[-*]\s+/, '').replace(/^the\s+/i, '');
   const costPrefix = product.name.toLowerCase() + ' costs ';
   const value = line.toLowerCase().startsWith(costPrefix) ? line.slice(costPrefix.length) : line;
-  return /^(?:price\s*:?\s*)?(\$\d[\d,]*\.\d{2})\.?$/i.exec(value)?.[1];
+  const amount = /^(?:price\s*:?\s*)?\$((?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})\.?$/i.exec(value)?.[1];
+  if (!amount) return;
+  const cents = Math.round(Number(amount.replaceAll(',', '')) * 100);
+  if (Number.isSafeInteger(cents)) return priceText(cents);
 }
 
 export function sentences(text) {
@@ -338,7 +506,7 @@ export function resolveCartRequest(text, turns) {
   }
   if (!product) {
     if (!target) return null;
-    return clarify('Which product and quantity should I add? Try “Add 2 Bank Bass kits to my cart”.');
+    return clarify('Which product and quantity should I add? Tell me the full product name and how many you want.');
   }
   if (!product.stock) return clarify(product.name + ' is out of stock.');
   if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > product.stock) {

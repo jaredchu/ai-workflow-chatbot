@@ -46,6 +46,9 @@ The LiveChatAI integration on the author's CV is a separate project.
 
 ## Acceptance criteria
 
+The [storefront release contract](support-harness.md#storefront-release-contract)
+defines the local gate, supported scenarios, and acceptable response variability.
+
 - Worker: isolated durable sessions, contextual follow-ups, bounded retry with
   a stable turn ID, citations that open product pages, and cart confirmations
   that wait for the shopper.
@@ -119,6 +122,49 @@ verified bank and pier buying citations using the real upload-only index.
 Opus and Astra reviewed the storefront and Worker at [revision `032cc38`](https://github.com/jaredchu/ai-workflow-chatbot/commit/032cc3801e606cf6e52397b329c8143211d6f744).
 The 65-test baseline passed. The tickets record source findings and local
 reproductions from that review.
+
+### Storefront review fixes
+
+The follow-up to the review of revision `33a8d73` keeps explicit budget and
+line-strength constraints through catalog selection. It preserves pier outfit
+intake, checks stock wording and compound citations, and serializes cart
+changes across tabs. The starter can disable the Lantern Cove advisor when
+using another domain. The [adaptation guide](../README.md#adapt-it-to-another-domain)
+covers SKU references, product types, custom URLs, and retired page cleanup.
+
+The guide preserves both ends of explicit budget ranges and updates the
+stated bound when the shopper adjusts a minimum or maximum. Negated spending
+comparisons set a cap. Cheapest-product follow-ups keep the active fit and
+budget requirements and ask for clarification when the bank-line target is
+unresolved. Line and leader recommendations honor requested pound-test,
+material, and color. The catalog's 15 lb fluorocarbon leader is available
+for an explicit light-inshore pier request. Drop-net checks include
+fractional inches and ounces and retain separate low- and high-tide readings
+across turns. A correction at the same tide replaces that reading. An
+unknown bound calls for clarification. Stock checks recognize abbreviated
+clocks and time zones, apply pronouns to introduced product groups, and read
+availability clauses joined to product introductions. Replacement suggestions
+and incidental product mentions keep their own scope. Custom URLs use a
+consistent trailing slash, and rebuilds prune empty directories after
+retiring nested generated pages.
+
+Local regression coverage includes the [Worker](../tests/worker-rag.test.mjs),
+the [cart and Turnstile flows](../tests/storefront-browser.test.mjs), and a
+[furniture catalog and rebuild](../tests/storefront-starter.test.mjs).
+All 248 Node tests passed. Five new regressions cover the cited shipping
+rate and Alaska follow-up, the named kit's citation and offer, the braid
+budget and fit through a cheapest follow-up, pier-net fit after a tide
+correction, and ambiguous stock clarification. These tests and the 12 tests
+from the preceding review round failed before their corresponding fixes.
+The suite still passes after replacing incidental wording checks with
+constraints, citations, and cart outcomes. Exact quote and replay checks
+remain part of the gate.
+In an earlier loopback Chromium preview, two
+confirmed cart additions survived in separate tabs using both Web Locks and
+the IndexedDB fallback. The default build regenerated all 45 storefront
+files byte for byte.
+The bounded evaluation and December 6 production checks below record the
+live-provider results for these fixes.
 
 ## Hosted verification
 
@@ -222,6 +268,57 @@ openings across the shop, with 400 paid turns and 24 openings per IP.
 The deployment retained both budget epochs and the edge limit of ten
 requests per minute per IP. The public API opened a fresh chat and
 returned the $6.95 standard rate with the shipping citation.
+
+### Bounded live-provider evaluation
+
+On 2026-12-06, Cloudflare still routed all production traffic to Worker version
+`42627342-eee8-48fb-9046-decd81ec1dce`. The public API reported DeepSeek and
+AI Search ready. Six held-out scenarios ran twice in fresh chats for 22 total
+turns against the [storefront release contract](support-harness.md#storefront-release-contract).
+The first evaluation covered the November 29 deployment.
+
+Both runs gave the standard shipping fee, cited the Bank Bass kit's intended
+use, and selected the fitting braid on the cheapest follow-up. Four supported
+flows missed the same required outcome twice. An Alaska follow-up lost
+shipping context, a fully specified braid request entered outfit intake, a
+fitting drop-net request asked for the stated pier setting again, and an
+explicit two-kit cart request failed to produce a confirmation. Ambiguous
+Dockside availability produced a generic refusal without a stock claim or
+offer. All returned citations mapped to public storefront pages. The sample
+showed no incorrect offers and stopped before any cart confirmation.
+
+The same 12 fresh chats and 22 turns then ran against the latest checkout
+with live DeepSeek Flash and Cloudflare AI Search. The checkout ran locally
+with isolated conversation and budget storage. A temporary Worker preview
+provided the live bindings after the preview's own budget binding could not
+open a chat. Both repetitions cleared the four earlier blockers. The guide
+cited the Alaska policy, offered the fitting $18.50 braid and pier net, and
+proposed exactly two Bank Bass kits. The net stayed out of the offers after
+the 25 ft low-water correction. Both kit descriptions used the requested
+product, and both ambiguous stock replies asked which Dockside product.
+The cheapest braid follow-up returned the correct offer once and fell back
+without an offer once. The frozen criteria classify that isolated safe miss
+as inconclusive. The sample showed no hard violations or repeated misses.
+Production still served the November 29 version after the run.
+
+### December 6 production release
+
+On 2026-12-06, the tested storefront checkout deployed as Worker version
+`21d27d95-b814-42ee-b0b2-ef2fbd6d8d9c`. Cloudflare reported 100% of traffic
+on this version. The live binding configuration matched the preceding version,
+including the two chat budgets, their epochs, and the edge rate limit.
+All 248 tests passed before deployment, and the build reproduced all 45
+checked-in storefront files byte for byte.
+
+The public smoke used five fresh chats and 13 chat requests, including one
+replay. It verified the cited $6.95 shipping rate and Alaska policy, the named
+Bank Bass kit, the $18.50 braid and cheapest follow-up, pier-net fit and
+withholding after a tide correction, and Dockside clarification. The two-kit
+cart proposal carried the correct SKU and quantity, and the repeated turn ID
+returned the saved proposal with the replay flag. The guide refused counting,
+the API rejected a cross-origin chat opening with HTTP 403, and all four
+cited pages opened. The smoke exercised cart proposals at the API. No release
+blockers appeared in this sample.
 
 ### Cited policy replies
 

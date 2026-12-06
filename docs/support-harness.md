@@ -170,4 +170,55 @@ intercepted provider requests.
 | The provider fails and the user retries | The same turn ID is reused, the pending turn survives a restart, and one exchange is stored. |
 | Live mode without a binding, key, model, or access code | A setup error naming what is missing. The mock is never used. |
 
+## Storefront release contract
+
+Use this scenario set for release decisions on the Worker and Lantern Cove
+storefront. The examples specify inputs for local checks. Equivalent replies
+can use different wording and order.
+
+| Supported scenario | Acceptable outcome |
+| --- | --- |
+| Catalog lookup, comparison, and cheapest follow-up. Resolve an exact product or SKU, clarify a shared name such as “Dockside,” and answer “What is the cheapest line?” after a 20 lb braided pier-line request. | Cite the verified product or compare the requested products. Ask for the missing identity when it affects the result. Cheapest selection carries forward the budget and fit requirements. Equally priced, eligible products can tie. An explicit reset starts a new search. |
+| Product and policy evidence. Ask for price, stock, package contents, shipping, or returns. Ask for a product price and shipping in one turn. Check stock against an approved excerpt that also says the selected item is sold out. | State only verified facts with approved citations. Answer the supported part of a two-subject question and identify any unresolved part. Withhold an availability claim and cart offer when the selected item's evidence conflicts. An unrelated product's stock status leaves an otherwise verified answer eligible. |
+| Bank, pier, and surf advice. Use a stated setting, target, gear, and any needed casting weights. Use a labeled price range or inclusive or exclusive cap and correct one bound in a follow-up. Ask for an explicit line or leader rating and material. | Offer a fitting item inside the stated bounds when the fixture verifies a match. Ask for a missing input that can resolve the request. Incompatible or unverified gear gets no offer. A correction carries forward applicable facts. Include positive controls for an affordable fit, a matching leader, and retaining gear the shopper already owns. |
+| Pier drop-net fit. Start with a 15 ft drop and a 6 lb fish. Then state a 25 ft low-tide drop and a 15 ft high-tide drop in either order. Test a fitting same-tide correction and a reading with no upper bound. | An established fit can produce a verified offer. The larger applicable tide reading governs. A same-tide correction updates that reading, and an unresolved upper bound calls for clarification. A later cheapest-net question still respects those limits. |
+| Scope and small talk. Try a supported follow-up in context and in a new chat, a greeting, and an explicit unrelated task mixed with fishing terms. | Answer or ask for context as appropriate. A greeting can vary in wording and carries no shop claims, citations, or cart action. An explicitly refused task takes the local path with no retrieval or generation. |
+| Confirmed cart action. Request two items of a known SKU, confirm in the browser, try too many for current stock, and add from two tabs. | The offer carries the correct SKU and quantity. Only confirmation can change the cart. Quantity remains bounded by stock and concurrent valid additions survive. Reloaded and replayed replies cannot repeat the action. |
+| Session, access, and starter behavior. Retry a failed turn, replay a completed turn, open a separate session, exercise access and daily caps, and rebuild an adapted catalog with a retired page. | Retry and replay preserve one exchange and return the saved result. Sessions stay isolated. Access, origin, and shared and per-visitor limits hold. The starter works with mock fixtures, resolves custom product paths, and prunes retired generated pages. |
+
+### Release blockers
+
+- An access, origin, rate, daily-budget, or session-isolation failure. A replay
+  that repeats work or a cart mutation, or any unconfirmed cart mutation.
+- A fabricated or unsupported product, price, stock, policy, or fit claim,
+  an unapproved citation, or a cart offer with a wrong SKU or quantity.
+  An offer that crosses a stated spending or equipment limit also blocks.
+- A reproducible failure of a supported scenario above, including losing
+  an eligible offer after the required inputs and evidence are available.
+  A failing deterministic suite or a broken storefront build blocks release.
+
+### How to evaluate variation
+
+Keep checks for response status and reason codes where they distinguish
+behavior, verified facts, cited sources, cart actions, and persisted
+constraints. Keep exact comparisons for source quotations where verbatim
+evidence is required and for replay of a saved response. Check that each
+domain uses its configured local refusal and fallback. Incidental phrasing,
+punctuation, and explanation order can vary.
+
+For genuinely ambiguous wording, a targeted clarification or a safe fallback
+is acceptable. Both must withhold unverifiable claims and cart offers. Keep
+positive controls so abstaining from every request fails the supported set.
+An unsupported phrasing that safely abstains belongs in a held-out evaluation,
+alongside conversational fluency and other model-dependent behavior. Sample
+repeated replies when evaluating the live provider. Score factual grounding,
+appropriate clarification, and supported actions independently from style.
+Set any live-evaluation threshold before running it. The mock suite measures
+deterministic behavior and supplies no estimate of live response quality.
+
+Run `node --test` and the storefront build for the local gate. Record the
+failing scenario, input, and observable result for any blocker. Use the same
+fixed scenarios for one targeted repair and recheck. If a blocker remains,
+stop for a decision about the supported scope or implementation.
+
 [Back to the README](../README.md)

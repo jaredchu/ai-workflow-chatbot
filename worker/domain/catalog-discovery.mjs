@@ -19,7 +19,7 @@ const versus = /\s+(?:versus|vs\.?)\s+/i;
 const cheapest = /^(?:(?:what(?:['’]s| is)|which is)\s+)?(?:the\s+)?(?:cheapest|lowest[- ]priced|least expensive)(?:\s+(.+))?$/i;
 const generic = new Set([
   'and', 'for', 'kit', 'combo', 'set', 'pack', 'starter', 'fishing', 'tackle', 'bank', 'pier', 'surf', 'saltwater', 'spinning',
-  'fish', 'bass', 'trout', 'panfish', 'creek', 'pond', 'river', 'shore', 'beach', 'foot',
+  'fish', 'bass', 'trout', 'panfish', 'whiting', 'flounder', 'drum', 'creek', 'pond', 'river', 'shore', 'beach', 'foot',
 ]);
 
 function add(index, term, product) {
@@ -34,16 +34,22 @@ function result(kind, products) {
   return { kind, products, names };
 }
 
+export function lowestPricedProduct(products) {
+  return products.reduce((lowest, product) => !lowest || product.price < lowest.price ? product : lowest, undefined);
+}
+
 export function createCatalogDiscovery(products, aliases = {}) {
   const exact = new Map();
   const categories = new Map();
   const categoryParts = new Map();
+  const types = new Map();
   const shorthand = new Map();
 
   for (const product of products) {
     const names = [product.name, ...(aliases[product.sku] ?? [])].map(normalize);
     for (const name of [normalize(product.sku), ...names]) add(exact, singular(name), product);
     add(categories, subjectKey(product.category), product);
+    for (const type of product.types ?? []) add(types, subjectKey(type), product);
     const parts = normalize(product.category).split(' and ');
     if (parts.length > 1) {
       for (const part of parts) add(categoryParts, singular(part), product);
@@ -82,27 +88,23 @@ export function createCatalogDiscovery(products, aliases = {}) {
   }
 
   function lowestPrice(query) {
-    const leading = cheapest.exec(query);
-    const trailing = /^which\s+(.+?)\s+is\s+(?:the\s+)?cheapest$/i.exec(query);
+    const request = query.replace(/\s+for\s+(?:this (?:same )?setup|that pier)$/i, '');
+    const leading = cheapest.exec(request);
+    const trailing = /^which\s+(.+?)\s+(?:is\s+(?:the\s+)?cheapest|would\s+cost\s+(?:me\s+)?the\s+least)$/i.exec(request);
     if (!leading && !trailing) return;
     const scope = (leading?.[1] ?? trailing?.[1] ?? '')
       .replace(/^(?:options?|items?|products?)\s+(?:in|from)\s+(?:the\s+)?/i, '')
       .replace(/(?:^|\s+)(?:options?|items?|products?|one)$/i, '');
     if (!scope) return result('cheapest-clarify', []);
     const subject = productSubject(scope);
-    const spinningReel = subject === 'spinning reel';
-    const type = spinningReel ? 'reel' : subject;
-    const group = identify(spinningReel ? type : scope);
-    if (!group || group.kind === 'ambiguous') return group;
-    const candidates = group.kind === 'category' && !categories.has(type)
-      ? group.products.filter(item => {
-        const words = normalize(item.name).split(' ').map(singular);
-        return words.includes(type) && (!spinningReel || words.includes('spinning'));
-      })
-      : group.products;
+    const group = identify(scope);
+    // Type labels identify a family explicitly. Shared shorthands such as
+    // "Dockside" still need clarification unless declared as a type.
+    const family = types.get(subject) ?? categories.get(subject) ?? categoryParts.get(subject);
+    if (!family && group?.kind === 'ambiguous') return group;
+    const candidates = family ? [...family] : group?.products ?? [];
     if (!candidates.length) return result('cheapest-clarify', []);
-    const product = candidates.reduce((lowest, item) => item.price < lowest.price ? item : lowest);
-    return result('cheapest', [product]);
+    return { ...result('cheapest', [lowestPricedProduct(candidates)]), candidates };
   }
 
   function question(text) {

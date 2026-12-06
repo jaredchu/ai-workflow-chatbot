@@ -1,9 +1,9 @@
 import {
-  catalogDetailProduct, discoverCatalogQuestion, productFollowUp, shopPageForQuestion,
+  catalogDetailProduct, discoverCatalogQuestion, productFollowUp, sentences, shopPageForQuestion,
 } from './store.mjs';
 
 const clauseBreak = /\s*[?;\n]+\s*(?:and\s+)?|,\s+and\s+|\s+and\s+(?=(?:what|how|when|where|which|who|why|is|are|do|does|can|could|will|would|tell)\b)/i;
-const barePolicy = /\s+(?:and|&)\s+((?:shipping|returns?|privacy)(?:\s+polic(?:y|ies))?)[?.!]*$/i;
+const barePolicy = /\s+(?:and|&)\s+(?:(?:your|the|our)\s+)?((?:shipping|returns?|privacy)(?:\s+polic(?:y|ies))?)[?.!]*$/i;
 
 function shopPart(text, skus) {
   const attribute = productFollowUp(text, skus);
@@ -47,10 +47,19 @@ export function compoundProductDetail(product, text) {
   if (/\b(?:specs|specifications)\b/i.test(text)) {
     return {
       hint: 'Specifications',
-      supports: quote => product.specs.some(([name, value]) => quote === name + ': ' + value),
+      specification(quote, excerpt) {
+        const lines = excerpt.split('\n').map(line => line.trim().replace(/^[-*:]\s+/, '')).filter(Boolean);
+        for (const [name, value] of product.specs) {
+          const formatted = name + ': ' + value;
+          if (quote === formatted || quote === name + ' ' + value
+              || (quote === value || quote === ': ' + value) && lines.some((line, i) =>
+                (line === name || line === name + ':') && lines[i + 1] === value)) return formatted;
+        }
+      },
     };
   }
-  return { supports: quote => quote === product.description };
+  const description = new Set(sentences(product.description));
+  return { supports: quote => description.has(quote) };
 }
 
 // Match the requested policy detail to an actual sentence, not an overview,
@@ -65,7 +74,15 @@ export function compoundPolicyDetail({ slug }, text) {
           && /\b(?:ship\w*|coverage|address\w*)\b/i.test(quote),
       };
     }
-    if (/\b(?:tracking|track|expedited|overnight|express|international|weekend|saturday|sunday)\b/i.test(text)) {
+    if (/\b(?:orders? placed|order(?:ed|ing)? (?:on|over)|process(?:ed|ing|es)?|weekend orders?)\b/i.test(text)
+        && /\b(?:weekends?|saturdays?|sundays?|holidays?)\b/i.test(text)
+        && !/\b(?:deliver\w*|arriv\w*|track\w*|express|expedited|overnight)\b/i.test(text)) {
+      return {
+        hint: 'Processing for orders placed on weekends or holidays',
+        supports: quote => /\bprocessing\b.*\bnext business day\b.*\bweekends?\b/i.test(quote),
+      };
+    }
+    if (/\b(?:tracking|track|expedited|overnight|express|international|weekends?|saturdays?|sundays?|holidays?)\b/i.test(text)) {
       return { supports: () => false };
     }
     if (/\b(?:how long|when|delivery times?|processing|days|arrive)\b/i.test(text)) {

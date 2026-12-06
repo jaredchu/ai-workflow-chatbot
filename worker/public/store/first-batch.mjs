@@ -9,7 +9,7 @@ export const firstBatch = [
     tip: 'Check the weight of the finished lure against your rod rating before casting.',
   },
   {
-    sku: 'LC-BANK-20', slug: 'pond-path-bass-outfit', name: 'Pond Path Bass Outfit',
+    sku: 'LC-BANK-20', types: ['outfit'], slug: 'pond-path-bass-outfit', name: 'Pond Path Bass Outfit',
     category: 'Starter kits', price: 3900, stock: 18, image: 19, badge: '',
     summary: 'A first bass outfit for short casts along ponds and open banks.',
     description: 'The short two-piece rod is easy to handle from a pond path. The reel comes prelined and the two soft-plastic lures are already rigged.',
@@ -18,7 +18,7 @@ export const firstBatch = [
     tip: 'Start with a slow retrieve along the edge of open cover.',
   },
   {
-    sku: 'LC-BANK-21', slug: 'walk-in-bass-outfit', name: 'Walk-In Bass Outfit',
+    sku: 'LC-BANK-21', types: ['outfit'], slug: 'walk-in-bass-outfit', name: 'Walk-In Bass Outfit',
     category: 'Starter kits', price: 12900, stock: 8, image: 20, badge: '',
     summary: 'A packable bass outfit for walk-in ponds and lakes.',
     description: 'A four-piece fast-action graphite rod packs below 24 inches for carrying to the water. The fitted case keeps the sections together on the trail.',
@@ -28,6 +28,7 @@ export const firstBatch = [
   },
   {
     sku: 'LC-HOOK-22', slug: 'rail-whiting-hooks', name: 'Rail Whiting Hooks',
+    types: ['hook'],
     category: 'Line & tackle', price: 475, stock: 31, image: 21, badge: '',
     summary: 'Ten size #4 inline circle hooks for small bait pieces.',
     description: 'This small, non-offset circle hook is intended for small natural baits on a saltwater pier bottom rig. Match it to the bait and leave the hook gap clear.',
@@ -36,7 +37,7 @@ export const firstBatch = [
     tip: 'Check the hook gap against the bait you plan to use.',
   },
   {
-    sku: 'LC-PIER-23', slug: 'quiet-rail-outfit', name: 'Quiet Rail Outfit',
+    sku: 'LC-PIER-23', types: ['outfit'], slug: 'quiet-rail-outfit', name: 'Quiet Rail Outfit',
     category: 'Starter kits', price: 7200, stock: 14, image: 22, badge: '',
     summary: 'A first saltwater outfit for short drops in mild pier current.',
     description: 'A seven-foot rod and prelined reel pair with a compact bottom rig for fishing close to the rail in mild current.',
@@ -45,7 +46,7 @@ export const firstBatch = [
     tip: 'Include the bait, hook, sinker and leader when checking total casting weight.',
   },
   {
-    sku: 'LC-PIER-24', slug: 'channel-rail-outfit', name: 'Channel Rail Outfit',
+    sku: 'LC-PIER-24', types: ['outfit'], slug: 'channel-rail-outfit', name: 'Channel Rail Outfit',
     category: 'Starter kits', price: 16900, stock: 8, image: 23, badge: '',
     summary: 'A heavier pier outfit for deeper water and stronger current.',
     description: 'The long medium-heavy rod and sealed spinning reel are paired with a heavier bottom rig for deeper drops when a light sinker will not hold.',
@@ -55,6 +56,7 @@ export const firstBatch = [
   },
   {
     sku: 'LC-SPOON-25', slug: 'breakline-casting-spoon', name: 'Breakline Casting Spoon',
+    types: ['lure'],
     category: 'Lures', price: 1400, stock: 25, image: 24, badge: '',
     summary: 'A compact 1 oz saltwater spoon for casting from an open beach.',
     description: 'A dense silver body stays compact in flight. Retrieve it through the nearshore trough or moving water where fish are chasing small baitfish.',
@@ -63,7 +65,7 @@ export const firstBatch = [
     tip: 'Check that your rod’s lure range covers the assembled weight, including any hardware you add.',
   },
   {
-    sku: 'LC-SURF-26', slug: 'trough-walker-outfit', name: 'Trough Walker Outfit',
+    sku: 'LC-SURF-26', types: ['outfit'], slug: 'trough-walker-outfit', name: 'Trough Walker Outfit',
     category: 'Starter kits', price: 9500, stock: 13, image: 25, badge: '',
     summary: 'A ready-to-fish lure outfit for open sandy beaches.',
     description: 'The nine-foot rod is set up for working a lure through the trough at an open beach. It pairs with a prelined spinning reel and the Breakline spoon.',
@@ -72,7 +74,7 @@ export const firstBatch = [
     tip: 'Check the lure and any added hardware as a single casting load.',
   },
   {
-    sku: 'LC-SURF-27', slug: 'outer-bar-bait-outfit', name: 'Outer Bar Bait Outfit',
+    sku: 'LC-SURF-27', types: ['outfit'], slug: 'outer-bar-bait-outfit', name: 'Outer Bar Bait Outfit',
     category: 'Starter kits', price: 20500, stock: 7, image: 26, badge: '',
     summary: 'An 11-foot bait outfit for stronger wash on an open beach.',
     description: 'The longer heavy-power rod provides reach for a bottom presentation. The larger reel and included terminal rig suit an angler who needs a heavier sinker to hold bottom.',
@@ -81,7 +83,7 @@ export const firstBatch = [
     tip: 'Allow for the complete baited rig when choosing how much weight to cast.',
   },
   {
-    sku: 'LC-LEAD-28', slug: 'surfline-shock-leader', name: 'Surfline Shock Leader',
+    sku: 'LC-LEAD-28', types: ['leader'], slug: 'surfline-shock-leader', name: 'Surfline Shock Leader',
     category: 'Line & tackle', price: 1495, stock: 22, image: 27, badge: '',
     summary: 'A 40 lb monofilament leader spool for saltwater rigs.',
     description: 'Clear nylon leader material for replacing the worn leader on a pier or surf outfit. Check the strength and connection against the rest of your setup.',
@@ -90,7 +92,7 @@ export const firstBatch = [
     tip: 'Recheck the leader where it rubs across sand, shell or pilings.',
   },
   {
-    sku: 'LC-SINK-29', slug: 'bottomhold-sinker-refill', name: 'Bottomhold Sinker Refill',
+    sku: 'LC-SINK-29', types: ['sinker'], slug: 'bottomhold-sinker-refill', name: 'Bottomhold Sinker Refill',
     category: 'Line & tackle', price: 1195, stock: 23, image: 28, badge: '',
     summary: 'Six pyramid sinkers for replenishing a pier or surf bait rig.',
     description: 'Three weight options let you replenish a bottom rig for different current and wash. Choose the lightest sinker that holds bottom within your rod’s rating.',
@@ -100,7 +102,7 @@ export const firstBatch = [
     tip: 'Compare the entire rig weight against the rod rating before casting.',
   },
   {
-    sku: 'LC-SLEEVE-30', slug: 'longhaul-rod-sleeve', name: 'Longhaul Rod Sleeve',
+    sku: 'LC-SLEEVE-30', types: ['sleeve', 'rod sleeve'], slug: 'longhaul-rod-sleeve', name: 'Longhaul Rod Sleeve',
     category: 'Storage', price: 1695, stock: 16, image: 29, badge: '',
     summary: 'A padded sleeve for the packed sections of a long pier or surf rod.',
     description: 'A full-length zipper lets you lay in the broken-down rod sections. Check the longest section and widest guide before buying.',

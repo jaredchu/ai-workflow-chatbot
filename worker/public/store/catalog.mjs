@@ -6,7 +6,7 @@ export const categories = ['Rods & reels', 'Starter kits', 'Line & tackle', 'Lur
 
 export const products = [
   {
-    sku: 'LC-BASS-01', slug: 'bank-bass-spinning-kit', name: 'Bank Bass Spinning Kit',
+    sku: 'LC-BASS-01', types: ['outfit'], slug: 'bank-bass-spinning-kit', name: 'Bank Bass Spinning Kit',
     category: 'Rods & reels', price: 6400, stock: 14, image: 0, badge: 'Best seller',
     summary: 'A balanced freshwater setup for pond edges and bank fishing.',
     description: 'A compact two-piece graphite rod and smooth spinning reel make this an easy first bass setup. It casts light plastics around pond edges and packs down for the walk in.',
@@ -15,7 +15,7 @@ export const products = [
     tip: 'Pair it with a light soft-plastic lure and start with a slow retrieve near the edge of the cover.',
   },
   {
-    sku: 'LC-PIER-02', slug: 'pier-saltwater-combo', name: 'Pier Saltwater Spinning Combo',
+    sku: 'LC-PIER-02', types: ['outfit'], slug: 'pier-saltwater-combo', name: 'Pier Saltwater Spinning Combo',
     category: 'Rods & reels', price: 11900, stock: 8, image: 1, badge: 'Saltwater',
     summary: 'An 8-foot setup for casting past pier rails and surf foam.',
     description: 'A long, medium-heavy blank gives you leverage around pier rails. The sealed reel is sized for saltwater pier and jetty fishing for whiting, flounder and small drum.',
@@ -24,7 +24,7 @@ export const products = [
     tip: 'Rinse the reel and guides with fresh water after every saltwater trip and let them dry before storage.',
   },
   {
-    sku: 'LC-PAN-01', slug: 'panfish-starter-kit', name: 'Panfish Starter Kit',
+    sku: 'LC-PAN-01', types: ['outfit'], slug: 'panfish-starter-kit', name: 'Panfish Starter Kit',
     category: 'Starter kits', price: 4500, stock: 17, image: 2, badge: 'Beginner friendly',
     summary: 'An easy first kit for bluegill, crappie and slow afternoons.',
     description: 'A light-action rod with simple float tackle for bluegill and crappie. The travel-friendly setup is quick to rig and suited to calm freshwater ponds.',
@@ -33,7 +33,7 @@ export const products = [
     tip: 'Fish the float near shallow structure and use a small piece of bait on the size 8 hook.',
   },
   {
-    sku: 'LC-LINE-20', slug: 'harbor-braid-20lb', name: 'Harbor Braid 20 lb',
+    sku: 'LC-LINE-20', types: ['line', 'braid'], slug: 'harbor-braid-20lb', name: 'Harbor Braid 20 lb',
     category: 'Line & tackle', price: 1850, stock: 24, image: 3, badge: '',
     summary: 'Low-stretch braid for better feel around deeper structure.',
     description: 'Round four-strand braid that packs tightly onto a spinning spool. Its low stretch helps you feel a sinker on the bottom while fishing from a pier.',
@@ -43,6 +43,7 @@ export const products = [
   },
   {
     sku: 'LC-RIG-02', slug: 'pier-terminal-tackle-set', name: 'Pier Terminal Tackle Set',
+    types: ['rig', 'hook'],
     category: 'Line & tackle', price: 1250, stock: 20, image: 4, badge: '',
     summary: 'Circle hooks, swivels and sinkers for a simple bottom rig.',
     description: 'A small selection of saltwater terminal tackle for a straightforward bottom rig. Pair the circle hooks with cut bait and adjust sinker weight to the current.',
@@ -62,7 +63,10 @@ export const products = [
   ...moreProducts,
   ...firstBatch,
   ...secondBatch,
-].map(product => Object.freeze({ ...product, path: '/products/' + product.slug + '/' }));
+].map(product => {
+  const route = (product.path ?? '').replace(/^\/+|\/+$/g, '') || 'products/' + product.slug;
+  return Object.freeze({ ...product, path: '/' + route + '/' });
+});
 
 export const productBySku = new Map(products.map(product => [product.sku, product]));
 export const priceText = cents => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
