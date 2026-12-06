@@ -77,17 +77,18 @@ validation checks structure. Each assignment still checks access, model support,
 and reasoning controls. The backend stores records and seals packets. Codex
 launches the agents and owns the result.
 
-To use the profile for this repo, give Codex the absolute path to the JSON in
-your first prompt. To make it your default on a fresh setup, copy it to
-`~/.config/agents-collab/profile.json` with mode `0600`. If you already have
-a default profile, keep it and use the explicit path when trying this one.
+Agents Collab reads `~/.config/agents-collab/profile.json` by default. To make
+this snapshot your default on a fresh setup, copy it there with mode `0600`.
+To try it for one task, specify `examples/agents-collab.profile.2026-12-06.json`
+from the repo root. Relative paths work from the current working directory.
 
 ## 3. Use the named recipes from Codex
 
-Run `codex` from the project root and use `$agents-collab` in the prompt.
-The published JSON contains the exact model IDs, reasoning preferences,
-and candidate order. The lead keeps the current model and effort. Delegates
-use `auto` unless the prompt requests a supported effort.
+Run `codex` from the project root. I usually ask for the work or name a recipe
+such as `R1-Team`. The profile supplies the model IDs, reasoning preferences,
+and candidate order. The lead keeps the current model and effort. Delegates use
+`auto` unless the prompt requests a supported effort. If Codex does not pick up
+the recipe, invoke `$agents-collab` explicitly for that task.
 
 | What I ask for | How the profile routes it |
 | --- | --- |
@@ -105,26 +106,26 @@ to exercise Claude and Grok.
 
 ## 4. Prompts I use to steer the work
 
-These examples follow the wording and order I use in Codex. Send them as
-separate turns and adapt the scope to the task. In the first turn, replace
-`/absolute/path/to/profile.json` with the profile you validated.
+I usually give Codex a short request and name the team when I want a specific
+review. These examples assume my default profile is already set up. I send
+each request as a separate turn and adapt it to the current result.
 
 **Start a review.**
 
 ```text
-Use $agents-collab with /absolute/path/to/profile.json. Have R1-Team review the ai-workflow-chatbot changes. Give Astra and Neon the same frozen diff. Report findings and missing regression coverage without editing files.
+Let R1-Team review the ai-workflow-chatbot changes. Report findings and missing regression coverage without editing files.
 ```
 
 **Fix the findings.**
 
 ```text
-Fix the remaining issues Astra and Neon found, add regression tests for the missed variants, and rerun the full suite.
+Fix the remaining review findings, add regression tests for the missed variants, and rerun the full suite.
 ```
 
 **Authorize one follow-up when needed.**
 
 ```text
-I authorize one more R1-Team round. Have Astra and Neon review the latest fixes and their regression tests.
+Have R1-Team do one more round on the latest fixes and their regression tests.
 ```
 
 **Stop the review loop and set the release bar.**
@@ -152,7 +153,7 @@ Commit and push the deployed fixes and regression tests. Tag the deployed commit
 ```
 
 For a writer assignment, I name the team and the behavior to preserve. For
-example, “Use $agents-collab and E-Team to implement the follow-up fix. Keep the
+example, “Have E-Team implement the follow-up fix. Keep the
 same turn ID on retry and add a regression covering one saved reply.” I ask
 for review after the changes and test outputs are ready to freeze.
 
