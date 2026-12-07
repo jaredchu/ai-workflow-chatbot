@@ -31,6 +31,18 @@ async function waitFor(label, read) {
   throw new Error('Timed out waiting for ' + label);
 }
 
+function waitForDocument(label, read) {
+  return waitFor(label, async () => {
+    try {
+      return await read();
+    } catch (error) {
+      const contextChanged = /^(Execution context was destroyed|Cannot find (?:context with specified id|default execution context))\.?$/;
+      if (error.cause?.code === -32000 && contextChanged.test(error.message)) return false;
+      throw error;
+    }
+  });
+}
+
 function connect(socket) {
   let sequence = 0;
   const requests = new Map();
@@ -40,7 +52,7 @@ function connect(socket) {
     if (!entry) return;
     clearTimeout(entry.timer);
     requests.delete(id);
-    if (error) entry.reject(new Error(error.message));
+    if (error) entry.reject(new Error(error.message, { cause: error }));
     else entry.resolve(result);
   });
   socket.addEventListener('close', () => {
@@ -70,7 +82,7 @@ const stopped = once(chromeProcess, 'close');
 stopped.catch(() => {});
 let socket;
 
-try {
+async function replay() {
   const portFile = join(profile, 'DevToolsActivePort');
   const port = await waitFor('the fresh Chrome profile', async () => {
     if (chromeProcess.exitCode !== null) throw new Error('Chrome exited before opening DevTools');
@@ -122,7 +134,7 @@ try {
   }));
 
   await call('Page.navigate', { url: cartUrl });
-  await waitFor('the empty cart page and mock guide', () => evaluate(url =>
+  await waitForDocument('the empty cart page and mock guide', () => evaluate(url =>
     location.href === url && document.querySelector('#provider')?.textContent.includes('Mock replies')
       && document.querySelector('#cart-items')?.textContent.includes('Your cart is empty.'), cartUrl));
   assert.deepEqual(await readCart(), { count: 0, lines: [] });
@@ -149,9 +161,10 @@ try {
 
   const oldDocument = await evaluate(() => performance.timeOrigin);
   await call('Page.reload');
-  await waitFor('a fresh cart document', () => evaluate((time, url) =>
+  await waitForDocument('a fresh cart document', () => evaluate((time, url) =>
     performance.timeOrigin > time && location.href === url
-      && document.querySelector('#provider')?.textContent.includes('Mock replies'), oldDocument, cartUrl));
+      && document.querySelector('#provider')?.textContent.includes('Mock replies')
+      && Boolean(document.querySelector('#cart-items')?.firstElementChild), oldDocument, cartUrl));
   assert.deepEqual(await readCart(), expected);
   await click('header [data-guide]');
   await waitFor('the saved reply in the reopened guide', () => evaluate(name =>
@@ -161,17 +174,47 @@ try {
   await click('[data-guide-close]');
   assert.deepEqual(await readCart(), expected);
 
-  console.log(JSON.stringify({
+  return {
     proposal: { sku, quantity: 2 }, beforeConfirmation: 0,
     afterConfirmation: expected.count, afterReload: expected.count,
     savedOffer: 'read-only', cartLines: expected.lines.length,
-  }));
-} finally {
-  socket?.close();
-  chromeProcess.kill();
-  const cleanExit = await Promise.race([stopped.then(() => true), delay(3000, false, { ref: false })]);
-  if (!cleanExit) {
-    chromeProcess.kill('SIGKILL');
-    await stopped;
+  };
+}
+
+async function closeBrowser() {
+  try {
+    socket?.close();
+  } finally {
+    chromeProcess.kill();
+    const cleanExit = await Promise.race([stopped.then(() => true), delay(3000, false, { ref: false })]);
+    if (!cleanExit) {
+      chromeProcess.kill('SIGKILL');
+      await stopped;
+    }
   }
 }
+
+const signalExitCodes = { SIGINT: 130, SIGTERM: 143 };
+const cancellation = Promise.withResolvers();
+let cancelledStatus;
+function cancel(signal) {
+  cancelledStatus ??= signalExitCodes[signal];
+  cancellation.resolve();
+}
+
+for (const signal of Object.keys(signalExitCodes)) process.on(signal, cancel);
+let result;
+try {
+  result = await Promise.race([replay(), cancellation.promise]);
+} finally {
+  try {
+    await closeBrowser();
+  } catch (error) {
+    if (cancelledStatus === undefined) throw error;
+    console.error('Chrome cleanup failed:', error);
+  } finally {
+    for (const signal of Object.keys(signalExitCodes)) process.off(signal, cancel);
+    if (cancelledStatus !== undefined) process.exit(cancelledStatus);
+  }
+}
+console.log(JSON.stringify(result));

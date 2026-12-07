@@ -68,6 +68,8 @@ node scripts/replay-cart-browser.mjs http://127.0.0.1:8787 "$CHROME_BIN" "$SCRAT
 The replay creates a fresh browser profile in `SCRATCH`. It checks an empty
 cart, the exact two-kit proposal, one confirmed cart line, and the saved
 reply after reloading. The JSON result records the cart counts and SKU.
+On cancellation, the replay closes its Chrome process before exiting. The
+profile remains under the scratch directory for inspection.
 
 For a retry check, launch `wrangler dev --var MOCK_FAIL_FIRST_ATTEMPT:true`.
 Each in-scope search-and-answer turn fails once, then can be retried.

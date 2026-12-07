@@ -68,6 +68,10 @@ separate browser profiles and Worker state. The cart stayed empty before
 confirmation, then displayed one line for two Bank Bass kits before and after
 reload. Opening the saved reply displayed the earlier offer as read-only and
 left the quantity at two. All 248 Node tests passed.
+The PR follow-up passed another Chrome run. Probes that sent SIGINT and
+SIGTERM only to Node verified that Chrome and its DevTools listener closed.
+An injected transient context error at each page transition recovered,
+and an unrelated DevTools error still failed the replay.
 [Replay instructions](../README.md#run-it-locally) ·
 [Browser script](../scripts/replay-cart-browser.mjs)
 
