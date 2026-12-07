@@ -258,6 +258,27 @@ Deploy the verified checkout, confirm the active Worker version, and run a quick
 Commit and push the deployed fixes and regression tests. Tag the deployed commit and publish a GitHub release with the active Worker version and smoke test results.
 ```
 
+### Lantern Cove cart replay
+
+I combined the review, fix, and follow-up prompts above to verify the cart
+in a real browser. The ticket specified an empty cart before
+confirmation, two kits after reload, and a read-only saved offer. For a
+routine change, the existing task and checks may be enough. Independent
+tickets can run in parallel.
+
+R1-Team, the independent review pair in my profile, found that cancellation
+could leave Chrome running and that a transient navigation error could stop
+the replay. Against the local mock, I sent a signal to the Node runner alone
+and injected a DevTools context error during reload. After fixing both
+issues, I reran those checks, the full browser replay, and all 248 Node tests.
+[Local replay instructions](../README.md#run-it-locally)
+
+I authorized one follow-up within the review limit on pushed commit
+`eee9904` and kept the review result outside the PR branch. After I separately
+authorized the merge, Codex used `gh pr merge --match-head-commit` with the
+reviewed SHA, so GitHub would reject the merge if the head had moved.
+[Merged PR #1](https://github.com/jaredchu/ai-workflow-chatbot/pull/1)
+
 The [four-skill walkthrough](workflow-guide.md#the-four-skill-walkthrough)
 shows how I record the task in Context Docs, test an assumption with ProbeStep,
 route the work with Agents Collab, and verify the result in a ProcLease
