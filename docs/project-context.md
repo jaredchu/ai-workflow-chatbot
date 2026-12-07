@@ -63,6 +63,14 @@ defines the local gate, supported scenarios, and acceptable response variability
 
 ## Progress
 
+On 2026-12-07, the local mock browser replay passed twice in Chrome 158 with
+separate browser profiles and Worker state. The cart stayed empty before
+confirmation, then displayed one line for two Bank Bass kits before and after
+reload. Opening the saved reply displayed the earlier offer as read-only and
+left the quantity at two. All 248 Node tests passed.
+[Replay instructions](../README.md#run-it-locally) ·
+[Browser script](../scripts/replay-cart-browser.mjs)
+
 The original walkthrough is locally verified.
 [Original walkthrough results](walkthrough-result.md) ·
 [Live storefront walkthrough](workflow-guide.md#how-i-built-and-verified-the-storefront)

@@ -51,6 +51,24 @@ the cart in the browser and ends before checkout. Cart changes use the
 [Web Locks API](https://www.w3.org/TR/web-locks/) to coordinate tabs on HTTPS
 or localhost, with an IndexedDB transaction where Web Locks is unavailable.
 
+To replay the cart flow in headless Chromium, set `CHROME_BIN` to your
+Chrome or Chromium executable and `SCRATCH` to an existing private scratch
+directory. Start the credential-free mock with isolated Worker state:
+
+```sh
+wrangler dev --ip 127.0.0.1 --port 8787 --persist-to "$SCRATCH/worker"
+```
+
+From another terminal, run:
+
+```sh
+node scripts/replay-cart-browser.mjs http://127.0.0.1:8787 "$CHROME_BIN" "$SCRATCH"
+```
+
+The replay creates a fresh browser profile in `SCRATCH`. It checks an empty
+cart, the exact two-kit proposal, one confirmed cart line, and the saved
+reply after reloading. The JSON result records the cart counts and SKU.
+
 For a retry check, launch `wrangler dev --var MOCK_FAIL_FIRST_ATTEMPT:true`.
 Each in-scope search-and-answer turn fails once, then can be retried.
 A new chat starts with fresh conversation history.
