@@ -66,6 +66,41 @@ The default mode uses a deterministic keyword retriever over the same
 product catalog (`worker/src/retrieval.mjs`). It implements the same
 `search()` shape.
 
+### Try the Markdown policy pilot
+
+Set `KNOWLEDGE_SOURCE=markdown-prefix` in an isolated storefront environment
+with a live provider and the existing AI Search bindings. The mode renders
+the five bundled shop policies with quote IDs in a fixed order. A standalone
+policy answer uses that Markdown before the history and question. The
+Worker accepts quote IDs from the routed policy and uses the current quote
+and draft checks. Product, compound, and approved supplemental requests
+continue through AI Search.
+
+`env.live` uses `KNOWLEDGE_SOURCE=markdown-prefix`. In an isolated
+environment, set `KNOWLEDGE_SOURCE=ai-search` to compare both paths with
+matched fictional chats. Cover shipping, returns, privacy, and policy
+follow-ups. Record search calls, citation checks, cache-hit and cache-miss
+tokens, and response time. The storefront privacy page describes both AI
+Search and bundled policy processing, including DeepSeek prompt caching.
+
+### Try the bank-fishing recommendation pilot
+
+In an isolated storefront using `KNOWLEDGE_SOURCE=markdown-prefix`, set
+`CHAT_BANK_MARKDOWN_PREFIX=true`. The existing buying planner uses the
+shopper’s budget, gear, and fishing conditions to select an item. When the
+item and the bank playbook are in the bundle, the Worker verifies the
+recommendation against the bundled product page and playbook. Requests
+outside that coverage use the existing routes. Production uses both settings
+and publishes a privacy disclosure covering bundled policies, product details,
+and buying guidance. [Live privacy disclosure](https://lanterncove.jaredchu.com/privacy/)
+
+Regenerate the runtime copy with `node scripts/build-bank-playbook.mjs`
+after editing the [canonical playbook](buying-playbooks/bank-fishing.md).
+The test suite checks that the two copies match. Compare the flag on and off
+using the same transcript and policy configuration. Include a lower budget,
+an owned outfit, an ambiguous SKU, and cart confirmation. Compare the first
+low-hit draft with later drafts.
+
 ## Require cited answers
 
 The model receives excerpts as untrusted reference data in the user message.
@@ -169,6 +204,37 @@ intercepted provider requests.
 | The model cites an excerpt that was not retrieved | The unverified fallback, with no links. |
 | The provider fails and the user retries | The same turn ID is reused, the pending turn survives a restart, and one exchange is stored. |
 | Live mode without a binding, key, model, or access code | A setup error naming what is missing. The mock is never used. |
+
+## Measure provider cache reuse
+
+The live Worker configuration enables `CHAT_PROVIDER_USAGE_LOGS` and
+persists custom logs in [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
+Set `CHAT_PROVIDER_USAGE_LOGS` to `"true"` in another environment to include it
+in a baseline. Use [real-time logs](https://developers.cloudflare.com/workers/observability/logs/real-time-logs/)
+for smoke checks. The Worker emits a `chat_provider_usage` event for
+each provider attempt. The event contains the configured provider and model,
+the call type, outcome, elapsed milliseconds, and token counts. Prompts,
+replies, credentials, and chat identifiers are excluded. Local replies, mock
+calls, and saved-turn replays produce no provider event.
+
+Filter on `event = "chat_provider_usage"` in the
+[Query Builder](https://developers.cloudflare.com/workers/observability/query-builder/).
+Group by `provider`, `model`, and `callType`. Count attempts and errors, sum
+`inputTokens` and `outputTokens`, and compare p50 and p95 `durationMs` for
+successful attempts. Outcome describes the provider call. The timer covers
+the provider response, including body parsing. To calculate the token-weighted
+hit rate, sum `cacheHitTokens` and
+`cacheMissTokens` over events where both are reported, then divide hits by
+hits plus misses. Report coverage alongside the rate because `null` means
+unknown. OpenAI's miss count includes all input from outside the read cache.
+For models that report `cacheWriteTokens`, use the applicable cache-write rate
+when comparing costs.
+
+Measure the current request layout first. For a later trial, compare cost
+per served turn and end-to-end latency across matched turns, including
+routes that complete without a provider call. Use the storefront release
+contract to check citations, prices, cart proposals, refusals, and fallbacks
+before adopting a new layout.
 
 ## Storefront release contract
 

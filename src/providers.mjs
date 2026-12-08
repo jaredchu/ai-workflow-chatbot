@@ -31,8 +31,30 @@ const liveProviders = {
   },
 };
 
-// Used by the Node demo (server.mjs) and the Worker. complete(messages, options) accepts
-// { responseFormat: 'json' } to request a JSON object; without it the request is unchanged.
+function tokenCount(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function usageCounts(provider, usage) {
+  const inputTokens = tokenCount(usage?.prompt_tokens);
+  const outputTokens = tokenCount(usage?.completion_tokens);
+  if (provider === 'deepseek') {
+    return {
+      inputTokens, outputTokens,
+      cacheHitTokens: tokenCount(usage?.prompt_cache_hit_tokens),
+      cacheMissTokens: tokenCount(usage?.prompt_cache_miss_tokens),
+    };
+  }
+  const cacheHitTokens = tokenCount(usage?.prompt_tokens_details?.cached_tokens);
+  return {
+    inputTokens, outputTokens, cacheHitTokens,
+    cacheMissTokens: inputTokens === null || cacheHitTokens === null ? null : tokenCount(inputTokens - cacheHitTokens),
+    cacheWriteTokens: tokenCount(usage?.prompt_tokens_details?.cache_write_tokens),
+  };
+}
+
+// Shared by the Node demo and the Worker. An optional synchronous onUsage
+// observer receives counts and timing once per live provider attempt.
 export function selectProvider(env = process.env, fetchReply = fetch) {
   const name = env.CHAT_PROVIDER || 'mock';
   if (name === 'mock') return { name, complete: mockReply };
@@ -44,8 +66,11 @@ export function selectProvider(env = process.env, fetchReply = fetch) {
 
   return {
     name,
-    async complete(messages, { responseFormat } = {}) {
+    async complete(messages, { responseFormat, onUsage } = {}) {
       const format = responseFormat === 'json' ? { response_format: { type: 'json_object' } } : {};
+      const startedAt = onUsage ? performance.now() : null;
+      let usage;
+      let outcome = 'error';
       try {
         const response = await fetchReply(provider.url, {
           method: 'POST',
@@ -57,14 +82,29 @@ export function selectProvider(env = process.env, fetchReply = fetch) {
           throw new ChatError(503, 'The provider is temporarily unavailable. Retry this turn.', { retryable: true });
         }
         if (!response.ok) throw new ChatError(502, 'The provider rejected this request. Check its server configuration.');
-        const reply = (await response.json()).choices?.[0]?.message?.content;
+        const result = await response.json();
+        usage = result.usage;
+        const reply = result.choices?.[0]?.message?.content;
         if (typeof reply !== 'string' || !reply.trim()) {
           throw new ChatError(502, 'The provider returned no text. Retry this turn.', { retryable: true });
         }
+        outcome = 'success';
         return reply;
       } catch (error) {
         if (error instanceof ChatError) throw error;
         throw new ChatError(503, 'The provider request failed. Retry this turn.', { retryable: true });
+      } finally {
+        if (onUsage) {
+          try {
+            onUsage({
+              provider: name, model, outcome,
+              durationMs: Math.round(performance.now() - startedAt),
+              ...usageCounts(name, usage),
+            });
+          } catch {
+            // A logging failure must not affect the reply or upstream error.
+          }
+        }
       }
     },
   };

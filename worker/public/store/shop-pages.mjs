@@ -128,8 +128,9 @@ export const shopPages = [
       {
         heading: 'Services that process your messages',
         paragraphs: [
-          'For a shop question, the guide sends the question and recent shop context to Cloudflare AI Search. DeepSeek receives the question and retrieved excerpts for replies and may check the draft in a second request. Casual conversation uses DeepSeek without a catalog lookup.',
-          'On the live demonstration, those services are Cloudflare AI Search for retrieving catalog information and DeepSeek for generating replies. A locally run copy can instead use bundled catalog data and mock replies that send nothing to outside services.',
+          'When the guide uses Cloudflare AI Search, it sends your question and recent shop context to that service. For some policy or buying questions, the guide can use bundled public policies, product details, or buying guidance directly.',
+          'DeepSeek receives your question, relevant chat context and any reference text used for the reply. A draft check sends the proposed reply and any excerpts it cites. DeepSeek may cache repeated parts of a prompt, including bundled shop information. Casual conversation uses DeepSeek without a catalog lookup.',
+          'A locally run copy can use bundled catalog data and mock replies to process chat locally.',
         ],
       },
       {
