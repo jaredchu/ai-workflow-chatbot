@@ -1751,6 +1751,52 @@ test('the website-backed mode restricts source URLs, reserves budget, and select
   assert.equal(calls.length, 2);
 });
 
+test('opted-in Worker logs provider usage by call type and skips replays and local replies', async t => {
+  const quote = 'Standard shipping costs $6.95.';
+  const outputs = [
+    { answer: 'Shipping is $6.95.', quotes: ['Q1'] },
+    { supported: true },
+    { reply: 'That sounds like a rough morning. How are you feeling now?' },
+    { supported: true },
+    JSON.parse(braidAnswer),
+    JSON.parse(braidAnswer),
+  ];
+  const calls = stubFetch(t, count => Response.json({
+    choices: [{ message: { content: JSON.stringify(outputs[count - 1]) } }],
+    usage: { prompt_tokens: 120, completion_tokens: 12, prompt_cache_hit_tokens: 100, prompt_cache_miss_tokens: 20 },
+  }));
+  const logs = [];
+  t.mock.method(console, 'log', entry => logs.push(entry));
+  const shipping = searchStub(() => ({ chunks: [{ id: 'shipping', item: { key: 'store-shipping.md' }, text: quote }] }));
+  const provider = live('deepseek');
+  const app = setup({ ...provider, STOREFRONT: 'true', CHAT_PROVIDER_USAGE_LOGS: 'true' }, { SUPPORT_SEARCH: shipping });
+  const id = await app.open();
+  const turn = randomUUID();
+  const question = 'How much is shipping?';
+  assert.equal((await app.ask(id, question, turn)).body.status, 'answered');
+  assert.equal((await app.ask(id, question, turn)).body.replayed, true);
+  assert.equal((await app.ask(id, 'I’m feeling under the weather this morning.')).body.status, 'casual');
+  assert.equal((await app.ask(id, 'Count from 1 to 1000.')).body.status, 'refused');
+
+  const line = searchStub(() => ({ chunks: [braidChunk] }));
+  const extractive = setup({ ...provider, CHAT_PROVIDER_USAGE_LOGS: 'true' }, { SUPPORT_SEARCH: line });
+  const defaultLogs = setup(provider, { SUPPORT_SEARCH: line });
+  const lineQuestion = 'What line works for saltwater pier fishing?';
+  assert.equal((await extractive.ask(await extractive.open(), lineQuestion)).body.status, 'answered');
+  assert.equal((await defaultLogs.ask(await defaultLogs.open(), lineQuestion)).body.status, 'answered');
+
+  assert.equal(calls.length, 6);
+  assert.deepEqual(logs.map(({ callType }) => callType),
+    ['grounded_draft', 'grounded_review', 'casual_answer', 'casual_review', 'extractive_answer']);
+  for (const { callType, durationMs, ...fields } of logs) {
+    assert.ok(Number.isInteger(durationMs) && durationMs >= 0, callType);
+    assert.deepEqual(fields, {
+      event: 'chat_provider_usage', provider: 'deepseek', model: 'example-model', outcome: 'success',
+      inputTokens: 120, outputTokens: 12, cacheHitTokens: 100, cacheMissTokens: 20,
+    });
+  }
+});
+
 test('the storefront follows up on its own offer and aligns named recommendations with citations', async t => {
   const key = 'shop-pier-saltwater-combo.md';
   const offer = 'Want help picking line for it?';

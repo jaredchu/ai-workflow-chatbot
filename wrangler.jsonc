@@ -33,6 +33,10 @@
       "name": "ai-workflow-chatbot-search",
       "workers_dev": true,
       "preview_urls": false,
+      "observability": {
+        "enabled": true,
+        "logs": { "enabled": true, "invocation_logs": false }
+      },
       "routes": [{ "pattern": "lanterncove.jaredchu.com", "custom_domain": true }],
       "assets": {
         "directory": "./worker/public",
@@ -61,6 +65,8 @@
       "vars": {
         "CHAT_PROVIDER": "deepseek",
         "CHAT_MODEL": "deepseek-flash",
+        "CHAT_PROVIDER_USAGE_LOGS": "true",
+        "CHAT_BANK_MARKDOWN_PREFIX": "true",
         "STOREFRONT": "true",
         "STOREFRONT_ORIGIN": "https://lanterncove.jaredchu.com",
         "STOREFRONT_REDIRECT_FROM": "ai-workflow-chatbot-search.viweb.workers.dev",
@@ -72,7 +78,7 @@
         "CHAT_DAILY_VISITOR_CONVERSATION_LIMIT": "24",
         "CHAT_OPENING_BUDGET_EPOCH": "2026-11-28-reset-1",
         "TURNSTILE_REQUIRED": "false",
-        "KNOWLEDGE_SOURCE": "ai-search",
+        "KNOWLEDGE_SOURCE": "markdown-prefix",
         "WEBSITE_SEARCH_FOLDER_FILTERS": "true",
         "CONVERSATION_TTL_HOURS": "24",
         "MOCK_FAIL_FIRST_ATTEMPT": "false"

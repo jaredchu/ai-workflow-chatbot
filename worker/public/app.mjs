@@ -18,7 +18,11 @@ const verification = document.querySelector('#turnstile');
 const guide = document.querySelector('#guide');
 
 const providerLabels = { mock: 'Mock replies', openai: 'OpenAI', deepseek: 'DeepSeek' };
-const knowledgeLabels = { fixture: 'Bundled catalog', 'ai-search': 'AI Search' };
+const knowledgeLabels = {
+  fixture: 'Bundled catalog',
+  'ai-search': 'AI Search',
+  'markdown-prefix': 'Bundled Markdown + AI Search',
+};
 const statusNotes = { refused: 'Outside this assistant’s scope', clarify: 'Needs more detail', fallback: 'Not covered by the catalog' };
 
 let chat = newChatSession();

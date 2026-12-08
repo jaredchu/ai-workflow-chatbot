@@ -22,6 +22,9 @@ const providers = { openai: 'OPENAI_API_KEY', deepseek: 'DEEPSEEK_API_KEY' };
 export function readSettings(env) {
   const provider = env.CHAT_PROVIDER || 'mock';
   const knowledge = env.KNOWLEDGE_SOURCE || 'fixture';
+  const policyPrefix = knowledge === 'markdown-prefix';
+  const bankPilotRequested = env.CHAT_BANK_MARKDOWN_PREFIX === 'true';
+  const aiSearch = knowledge === 'ai-search' || policyPrefix;
   const issues = [];
   if (provider !== 'mock' && !Object.hasOwn(providers, provider)) {
     issues.push('CHAT_PROVIDER must be mock, openai, or deepseek.');
@@ -29,12 +32,18 @@ export function readSettings(env) {
     if (!env[providers[provider]]) issues.push(`Set the ${providers[provider]} secret.`);
     if (!env.CHAT_MODEL) issues.push(`Set CHAT_MODEL to the exact ${provider} Chat Completions model ID.`);
   }
-  if (knowledge !== 'fixture' && knowledge !== 'ai-search') {
-    issues.push('KNOWLEDGE_SOURCE must be fixture or ai-search.');
-  } else if (knowledge === 'ai-search' && typeof env.SUPPORT_SEARCH?.search !== 'function') {
+  if (knowledge !== 'fixture' && !aiSearch) {
+    issues.push('KNOWLEDGE_SOURCE must be fixture, ai-search, or markdown-prefix.');
+  } else if (aiSearch && typeof env.SUPPORT_SEARCH?.search !== 'function') {
     issues.push('Add the SUPPORT_SEARCH AI Search binding.');
   } else if (knowledge === 'fixture' && typeof env.ASSETS?.fetch !== 'function') {
     issues.push('Add the ASSETS binding for the fixture catalog.');
+  }
+  if (policyPrefix && (env.STOREFRONT !== 'true' || provider === 'mock')) {
+    issues.push('Markdown-prefix mode requires STOREFRONT=true and a live chat provider.');
+  }
+  if (bankPilotRequested && !policyPrefix) {
+    issues.push('Bank Markdown pilot requires KNOWLEDGE_SOURCE=markdown-prefix.');
   }
   const upstream = provider !== 'mock' || knowledge !== 'fixture';
   const publicAccess = env.CHAT_ACCESS_MODE === 'public';
@@ -57,7 +66,9 @@ export function readSettings(env) {
   return {
     provider,
     knowledge,
-    websiteFolderFilters: knowledge === 'ai-search' && env.WEBSITE_SEARCH_FOLDER_FILTERS === 'true',
+    aiSearch,
+    bankMarkdownPrefix: bankPilotRequested && policyPrefix && env.STOREFRONT === 'true' && provider !== 'mock',
+    websiteFolderFilters: aiSearch && env.WEBSITE_SEARCH_FOLDER_FILTERS === 'true',
     upstream,
     publicAccess,
     accessRequired,

@@ -43,6 +43,10 @@ The LiveChatAI integration on the author's CV is a separate project.
   Group IPv6 addresses by /64 for both limits.
   Retain optional code and Turnstile modes in the starter. Select DeepSeek
   V4.1 Flash as the live default.
+- Measure the benefit of automatic prefix caching before changing prompt
+  order or adding a public knowledge bundle. Astra and Neon independently
+  recommended this baseline after comparing the Worker with LiveChatAI.
+  [Measurement procedure](support-harness.md#measure-provider-cache-reuse)
 
 ## Acceptance criteria
 
@@ -62,6 +66,24 @@ defines the local gate, supported scenarios, and acceptable response variability
   example request preserves an existing draft.
 
 ## Progress
+
+The live Worker records token usage and elapsed time by provider, model, and
+call type. The first scripted production baseline measured 14.7% cached
+input across 12 DeepSeek calls. All cache hits came from grounded drafts.
+[Production cache baseline](#december-8-provider-cache-baseline) ·
+[Provider adapter](../src/providers.mjs) ·
+[Measurement procedure](support-harness.md#measure-provider-cache-reuse)
+
+Production uses the five bundled Markdown policies for standalone policy
+questions and a bundled playbook and catalog for eligible bank-fishing
+recommendations. Product lookups, compound questions, and supplemental
+questions continue through AI Search.
+[Policy rollout](#december-8-markdown-policy-rollout) ·
+[Bank-fishing rollout](#december-8-bank-fishing-markdown-rollout) ·
+[Pilot results](#december-8-markdown-policy-pilot)
+
+An isolated bank-fishing pilot moved eligible recommendations to bundled
+Markdown. Both paths passed nine matched checks. [Bank-pilot results](#december-8-bank-fishing-markdown-pilot)
 
 On 2026-12-07, the local mock browser replay passed twice in Chrome 158 with
 separate browser profiles and Worker state. The cart stayed empty before
@@ -334,6 +356,154 @@ returned the saved proposal with the replay flag. The guide refused counting,
 the API rejected a cross-origin chat opening with HTTP 403, and all four
 cited pages opened. The smoke exercised cart proposals at the API. No release
 blockers appeared in this sample.
+
+### December 8 provider cache baseline
+
+Worker version `f171ec61-4a86-40e2-97ec-c2ae1af36024` took 100% of live
+traffic from a working tree based on `bdfa1ef`. Existing bindings matched
+the previous deployment and the cache-usage flag was enabled. All 252 Node
+tests passed and all 45 generated storefront assets matched the checkout.
+Cloudflare reported persistent custom logs enabled.
+
+Two scripted chats on the public storefront exercised eight new turns and
+one saved replay. All checks passed, including cited shipping, Alaska,
+returns, and product details, as well as casual chat, refusal, and replay.
+Real-time logs reported 6,109 input tokens and 538 output tokens over 12
+DeepSeek calls. Grounded drafts reused 896 of 3,022 input tokens (29.6%).
+Grounded reviews and casual calls reported zero cached input in this run.
+Provider p50/p95 latency was 0.76/1.24 seconds. For the eight new turns,
+end-to-end p50/p95 was 2.91/8.52 seconds and estimated model cost was
+$0.00028 per turn at published peak rates. These percentiles describe a small
+scripted sample. The CLI credentials received HTTP 403 from the historical
+Workers Logs query endpoint. Regular traffic and billed cost remain
+unverified. Collect a broader sample before reconsidering prompt layout.
+[Published DeepSeek Flash rates](https://api-docs.deepseek.com/quick_start/pricing/) ·
+[Measurement procedure](support-harness.md#measure-provider-cache-reuse)
+
+Four additional scripted chats passed all 12 checks at 15:04–15:06 Vietnam
+time. The live stream captured 19 calls across 11 turns. Grounded drafts
+reused 1,792 of 6,103 input tokens (29.4%). The identical fresh-chat shipping
+question reused 512 of 728 tokens on both runs. Both rephrasings reused 128
+of 732, and all four Alaska follow-ups reused 128. Grounded reviews and
+casual calls reported zero cache hits in the capture. A separate recheck of
+the unobserved casual prompt in a fresh chat passed and reported zero hits
+for its two calls. The identical shipping question also ran in the earlier
+smoke, so these results describe reuse in a potentially warm cache. The
+recommendation is to keep the current prompt layout. The measured call
+types provide a baseline for any later candidate.
+
+### December 8 Markdown policy pilot
+
+`KNOWLEDGE_SOURCE=markdown-prefix` puts a 7,406-byte Markdown bundle before
+chat history and questions on standalone policy turns. The Worker restricts
+quote IDs to the routed policy and verifies them against the bundled source.
+Product, compound, and supplemental questions use the existing AI Search
+path. The live environment used `ai-search` during the isolated pilot.
+
+The local suite passed 255 tests. Three matched fictional chats per mode
+ran through the normal Worker APIs using isolated local storage and a
+temporary Cloudflare preview for the upstream bindings. Both modes passed
+all nine answer and citation checks. The Markdown mode made zero AI Search
+calls against nine for the baseline. Median end-to-end response time was
+1.60 seconds against 3.05 seconds, including preview transport. The
+token-weighted provider input cache-hit rate was 67.9% against 14.7%.
+Estimated model cost per answer at published peak rates was $0.00036
+against $0.00050, before AI Search costs. The first Markdown draft got 128
+cache-hit tokens. The next eight got at least 1,792 each. These results
+cover a small scripted sample with a warming cache.
+[Pilot setup](support-harness.md#try-the-markdown-policy-pilot) ·
+[DeepSeek rates](https://api-docs.deepseek.com/quick_start/pricing/)
+
+The rollout candidate updates the privacy disclosure for both paths and
+regenerates the public privacy page. All 257 tests passed, including added
+cases for supplemental search, cross-policy prefix stability, retry, and
+fallback after draft review. The Wrangler dry run passed. A fresh isolated
+live preview passed four cited turns covering AI Search routing, DeepSeek
+caching, shipping, and an Alaska follow-up. All four skipped AI Search.
+The preview stopped and Cloudflare confirmed the same active production
+deployment. [Privacy page source](../worker/public/store/shop-pages.mjs) ·
+[Pilot setup](support-harness.md#try-the-markdown-policy-pilot)
+
+### December 8 Markdown policy rollout
+
+Cloudflare routed 100% of traffic to Worker version
+`c625f951-06f3-4ead-a452-b97f713c0c97` with
+`KNOWLEDGE_SOURCE=markdown-prefix`. All 257 tests passed and the 45 generated
+assets matched the checkout. The public API reported ready in Markdown mode
+and the live privacy page described both knowledge paths and DeepSeek caching.
+
+Two public smoke chats passed six checks. Shipping, Alaska, and privacy
+returned the expected citations and logged policy drafts and reviews. The
+Bank Bass Spinning Kit returned its $64.00 price and product citation
+through the AI Search grounding path. The saved replay and counting refusal
+completed without model calls. DeepSeek reported 5,888 cached tokens out of
+6,448 policy draft input tokens in this warm smoke sample.
+[Live storefront](https://lanterncove.jaredchu.com/) ·
+[Live privacy disclosure](https://lanterncove.jaredchu.com/privacy/)
+
+### December 8 bank-fishing Markdown pilot
+
+`CHAT_BANK_MARKDOWN_PREFIX=true` lets the existing buying planner use a
+bundled bank playbook and the catalog entries named in it. It preserves
+the selected SKU, budget, stock, and cart logic. The prompt includes stable
+quote IDs, and the Worker accepts citations from the selected product and
+bank playbook. The pilot ran in an isolated environment.
+
+After the review findings, the pilot joined soft-wrapped playbook lines
+into complete quotes and restored AI Search fallback when the bundled
+price, advice, or details cannot be verified. All 265 Node tests and a
+Wrangler dry run passed. Both arms passed all nine repeated live checks,
+including the $80 starter, the $50 correction to the $39 outfit, the $30
+fallback, and the quantity-two confirmation. The comparison also checked
+panfish and trout recommendations, owned gear, and an ambiguous SKU.
+Across four eligible recommendation turns, the pilot made zero AI Search
+calls against eight and took a median of 1.24 seconds against 2.39 seconds,
+including preview transport. The remaining included-items lookup used
+AI Search in both arms.
+
+Estimated DeepSeek cost for the four eligible turns was $0.00117 for the
+pilot and $0.00050 for the baseline, before search charges. The first pilot
+draft reused 256 input tokens. Each of the next two reused 2,304. The two
+warm recommendations together cost an estimated $0.00036 against $0.00031
+for AI Search's model calls. These are estimates from a small scripted
+sample at published peak rates. [Pilot setup](support-harness.md#try-the-bank-fishing-recommendation-pilot) ·
+[DeepSeek prices](https://api-docs.deepseek.com/quick_start/pricing/)
+
+At Cloudflare's published rate of $0.75 per 1,000 semantic, vector, or hybrid
+queries beyond the included monthly allowance, one billable query would
+offset the $0.00067 model-cost difference in these four turns. With all
+eight queries included, the baseline is estimated at $0.00050 against
+$0.00117 for bundled Markdown. With all eight at the overage rate, the
+baseline is estimated at $0.00650. This compares marginal query and model
+costs using published rates. The account's remaining allowance and billed
+usage were unverified. [Cloudflare AI Search pricing](https://developers.cloudflare.com/ai-search/platform/limits-pricing/#pricing)
+
+The pre-deployment preview included a privacy page covering bundled
+policies, product details, and buying guidance. It passed three cited
+checks for the privacy disclosure, the bank starter, and the lower budget.
+All three skipped AI Search. The bank pilot's formal review record remains
+blocked on the rejected review identifiers. [Privacy page source](../worker/public/store/shop-pages.mjs)
+
+### December 8 bank-fishing Markdown rollout
+
+Cloudflare routed 100% of production traffic to Worker version
+`41ffaafd-fdeb-47d3-91f9-eea3b26067d7` with
+`CHAT_BANK_MARKDOWN_PREFIX=true` and `KNOWLEDGE_SOURCE=markdown-prefix`.
+All other Worker bindings matched the preceding deployment. All 265 tests
+passed and the 45 generated storefront assets matched the checkout. The live
+privacy page now describes bundled product details and buying guidance.
+
+The public smoke test returned the $64 Bank Bass Spinning Kit under an $80
+budget and the $39 Pond Path Bass Outfit after lowering the budget to $50.
+Both cited the corresponding product and bank playbook. The cart proposed
+two outfits for confirmation, and the $30 check returned a safe fallback
+without an offer. DeepSeek reported 2,304 cached input tokens out of 2,546
+for the bank starter draft. The $119 Pier Saltwater Combo lookup returned
+its product citation through AI Search. One privacy question returned a
+safe fallback on the first attempt, then both the exact retry and a
+rephrased question returned cited answers.
+[Live storefront](https://lanterncove.jaredchu.com/) ·
+[Live privacy disclosure](https://lanterncove.jaredchu.com/privacy/)
 
 ### Cited policy replies
 
