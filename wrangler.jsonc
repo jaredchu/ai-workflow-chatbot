@@ -67,6 +67,7 @@
         "CHAT_MODEL": "deepseek-flash",
         "CHAT_PROVIDER_USAGE_LOGS": "true",
         "CHAT_BANK_MARKDOWN_PREFIX": "true",
+        "CHAT_PRODUCT_MARKDOWN_PREFIX": "true",
         "STOREFRONT": "true",
         "STOREFRONT_ORIGIN": "https://lanterncove.jaredchu.com",
         "STOREFRONT_REDIRECT_FROM": "ai-workflow-chatbot-search.viweb.workers.dev",

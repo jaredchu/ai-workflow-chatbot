@@ -218,10 +218,23 @@ export function citedProductsMatch(text, sources, manifest) {
     selectedSkus.has(sku) || names.every(name => !haystack.includes(' ' + name + ' ')));
 }
 
+const productDetailQuestions = [
+  ['price', /^(?:(?:what does|how much does) (.+?) cost|(?:what is the price of|how much is) (.+?))[?.!]*$/i],
+  ['specs', /^what are the specs for (.+?)[?.!]*$/i],
+  ['overview', /^what should i know about (.+?)[?.!]*$/i],
+];
+
+function productDetailQuestion(text) {
+  for (const [kind, pattern] of productDetailQuestions) {
+    const match = pattern.exec(text);
+    if (match) return { kind, subject: match[1] ?? match[2] };
+  }
+}
+
 export function catalogDetailProduct(text) {
-  const question = /^(?:what (?:should i know about|are the specs for) (.+?)|(?:what does|how much does) (.+?) cost|(?:what is the price of|how much is) (.+?)|is (.+?) in stock)[?.!]*$/i.exec(text);
+  const stock = /^is (.+?) in stock[?.!]*$/i.exec(text);
   const browsing = /^i(?:['’]m| am) (?:browsing|looking at|considering) (.+?)[.!]\s+what (?:kind of [^.!?]+? is (?:it|(?:this|that) (?:kit|product)) (?:intended|designed) for|can i use it for)[?.!]*$/i.exec(text);
-  const subject = question?.slice(1).find(Boolean) ?? browsing?.[1];
+  const subject = productDetailQuestion(text)?.subject ?? stock?.[1] ?? browsing?.[1];
   return subject ? namedProduct(subject) : null;
 }
 
@@ -230,26 +243,46 @@ export function citedProductSkus(sources, manifest) {
   return [...new Set(manifest.filter(entry => entry.sku && keys.has(entry.key)).map(entry => entry.sku))].slice(0, 3);
 }
 
-export function productFollowUp(text, skus, pending) {
+function productAttributeQuestion(text) {
   const included = /^(?:what(?:['’]s| is) included(?: (?:with|in) (.+?))?|what does (.+?) come with|what comes with (.+?))[?.!]*$/i.exec(text);
   const stock = /^(?:is|are) (.+?) (?:in stock|available(?: (?:for purchase|to buy))?(?: (?:right now|now|today))?)[?.!]*$/i.exec(text);
-  const attribute = included ? 'included' : stock ? 'stock' : pending;
+  if (included) return { kind: 'included', subject: included.slice(1).find(Boolean) };
+  if (stock) return { kind: 'stock', subject: stock[1] };
+}
+
+export function exactProductLookup(text, product, pendingAttribute) {
+  const attribute = productAttributeQuestion(text);
+  const detail = productDetailQuestion(text);
+  const overview = /^(?:(?:can|could) you )?(?:tell me about|show me) (.+?)[?.!]*$/i.exec(text);
+  const subject = attribute?.subject ?? detail?.subject ?? overview?.[1] ?? text.replace(/[?.!]+$/, '');
+  const identity = subject.replace(/^the\s+/i, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  if (identity === product.sku.toLowerCase() || identity === product.name.toLowerCase()) {
+    return attribute?.kind ?? detail?.kind ?? pendingAttribute ?? 'overview';
+  }
+}
+
+export function productFollowUp(text, skus, pending) {
+  const question = productAttributeQuestion(text);
+  const attribute = question?.kind ?? pending;
   if (!attribute) return;
-  const explicit = Boolean(included || stock);
-  const subject = explicit ? included?.[1] || included?.[2] || included?.[3] || stock?.[1] : text.replace(/[?.!]+$/, '');
+  const explicit = Boolean(question);
+  const subject = question ? question.subject : text.replace(/[?.!]+$/, '');
   const implicit = !subject || /^(?:it|that|this)(?: (?:kit|item|product))?$/i.test(subject);
   const named = subject ? namedProduct(subject) : undefined;
   const match = !named && !implicit ? catalogDiscovery.identify(subject) : undefined;
-  const referredType = explicit && /^(?:the|this|that) (rod|reel)$/i.exec(subject ?? '')?.[1].toLowerCase();
   let candidates = [];
+  if (question?.kind === 'stock' && /^is\s/i.test(text) && !named && !implicit) {
+    const type = searchable(subject).replace(/^(?:the|this|that|a|an|any|some)\s+/, '');
+    const typed = products.filter(product => product.types?.includes(type));
+    const family = catalogDiscovery.identify(type);
+    candidates = typed.length ? typed : family?.kind === 'category' ? family.products : [];
+    const cited = candidates.filter(product => skus.includes(product.sku));
+    if (cited.length) candidates = cited;
+  }
   if (match?.kind === 'category') {
-    if (referredType) {
-      candidates = match.products.filter(product =>
-        skus.includes(product.sku) && searchable(product.name).split(' ').includes(referredType));
-    }
-    if (stock && !candidates.length) return;
+    if (question?.kind === 'stock' && !candidates.length) return;
   } else if (match) {
-    candidates = match.products.filter(product => explicit || !skus.length || skus.includes(product.sku));
+    if (!candidates.length) candidates = match.products.filter(product => explicit || !skus.length || skus.includes(product.sku));
   }
   const product = named ?? (candidates.length === 1 ? candidates[0] : undefined)
     ?? (explicit && implicit && skus.length === 1 ? productBySku.get(skus[0]) : undefined);
@@ -460,15 +493,24 @@ export function verifiedProductPrice(product, evidence, manifest) {
   return { price, document };
 }
 
-export function cheapestProductReply(product, evidence, manifest) {
-  const verified = verifiedProductPrice(product, evidence, manifest);
+function priceReply(verified, reply) {
   if (!verified) return;
   const { price, document } = verified;
   return {
     status: 'answered',
-    reply: 'The lowest-priced match is ' + product.name + ' at ' + price + ' in the sample catalog.',
+    reply: reply(price),
     sources: [{ key: document.key, title: document.title, url: document.path }],
   };
+}
+
+export function productPriceReply(product, evidence, manifest) {
+  return priceReply(verifiedProductPrice(product, evidence, manifest),
+    price => `The ${product.name} costs ${price} in the sample catalog.`);
+}
+
+export function cheapestProductReply(product, evidence, manifest) {
+  return priceReply(verifiedProductPrice(product, evidence, manifest),
+    price => `The lowest-priced match is ${product.name} at ${price} in the sample catalog.`);
 }
 
 function action(product, quantity = 1) {
