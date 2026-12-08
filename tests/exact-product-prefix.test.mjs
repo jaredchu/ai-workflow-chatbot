@@ -13,9 +13,10 @@ const rod = catalog.find(entry => entry.sku === 'LC-ROD-70');
 const reel = catalog.find(entry => entry.sku === 'LC-REEL-30');
 const line = catalog.find(entry => entry.sku === 'LC-LINE-20');
 const shipping = catalog.find(entry => entry.policy === 'shipping');
-const bundle = buildMarkdownPrefix(catalog.filter(entry => entry.sku), 'Public storefront product references');
-const spec = entry => bundle.bySource.get(entry.key).quotes.find(quote => quote.text.startsWith('Rod:'));
-const pierPrice = bundle.bySource.get(pier.key).quotes.find(quote => /\$119\.00/.test(quote.text));
+const bundleFor = entry => buildMarkdownPrefix([entry], 'Public storefront product references');
+const pierBundle = bundleFor(pier);
+const bassBundle = bundleFor(bass);
+const pierPrice = pierBundle.bySource.get(pier.key).quotes.find(quote => /\$119\.00/.test(quote.text));
 
 async function setup(t, { enabled = true, complete, search } = {}) {
   const calls = { provider: [], search: [] };
@@ -105,7 +106,7 @@ test('an intervening policy, cart, or buying preference turn clears the pending 
   const shippingBundle = buildMarkdownPrefix(catalog.filter(entry => entry.policy), 'Public shop policy references');
   const shippingQuote = shippingBundle.bySource.get(shipping.key).quotes.find(quote => /\$6\.95/.test(quote.text));
   const app = await setup(t, { complete({ messages }) {
-    const chosen = messages[1].content === bundle.markdown ? pierPrice : shippingQuote;
+    const chosen = messages[1].content === pierBundle.markdown ? pierPrice : shippingQuote;
     return { quotes: [chosen.id] };
   } });
   for (const [intervening, status] of [['How much does standard shipping cost?', 'answered'],
@@ -165,18 +166,26 @@ test('exact price, stock, and package lookups cite one product without search or
   assert.equal(app.provider.length, 0);
 });
 
-test('exact specifications reuse one prefix and allow quotes only from the requested item and section', async t => {
+test('exact specifications reuse a product prefix and exclude the previous item after switching', async t => {
   const app = await setup(t, { complete({ messages }) {
-    const quote = messages.at(-1).content.includes(pier.sku) ? spec(pier) : spec(bass);
+    const isPier = messages.at(-1).content.includes(pier.sku);
+    const bundle = isPier ? pierBundle : bassBundle;
+    const quote = bundle.bySource.get(isPier ? pier.key : bass.key).quotes.find(item => item.text.startsWith('Rod:'));
     return { answer: quote.text, quotes: [quote.id] };
   } });
-  const bySku = await (await app.open())(`What are the specs for ${pier.sku}?`);
-  const byName = await (await app.open())(`What are the specs for the ${bass.title}?`);
+  const ask = await app.open();
+  const bySku = await ask(`What are the specs for ${pier.sku}?`);
+  const byName = await ask(`What are the specs for the ${bass.title}?`);
+  const repeat = await ask(`What are the specs for the ${pier.title}?`);
   assert.deepEqual(bySku.sources.map(source => source.url), [pier.path]);
   assert.deepEqual(byName.sources.map(source => source.url), [bass.path]);
-  const [first, second] = app.provider.map(call => call.messages);
-  assert.deepEqual(first.slice(0, 2), second.slice(0, 2));
-  assert.equal(first[1].content, bundle.markdown);
+  assert.deepEqual(repeat.sources.map(source => source.url), [pier.path]);
+  const [first, switched, repeated] = app.provider.map(call => call.messages);
+  assert.deepEqual(first.slice(0, 2), repeated.slice(0, 2));
+  assert.equal(first[1].content, pierBundle.markdown);
+  assert.equal(switched[1].content, bassBundle.markdown);
+  assert.equal(switched.length, 3);
+  assert.ok(switched.every(message => !message.content.includes(pier.title) && !message.content.includes(pier.sku)));
   assert.match(bySku.reply, /8 ft/);
   assert.equal(app.search.length, 0);
 });
@@ -191,13 +200,13 @@ test('a canonical name or SKU on its own can ask for a product overview', async 
   assert.equal(app.search.length, 0);
 });
 
-test('exact specification lookup falls back to search after an out-of-product or out-of-section quote', async t => {
-  for (const badQuote of [spec(bass), pierPrice]) {
-    await t.test(badQuote.id, async sub => {
+test('exact specification lookup falls back to search when its quote selection cannot ground an answer', async t => {
+  for (const [name, quotes] of [['unknown ID', ['Q9999']], ['wrong section', [pierPrice.id]], ['empty selection', []]]) {
+    await t.test(name, async sub => {
       const app = await setup(sub, {
         complete({ messages }) {
           return messages[1].content.startsWith('# Public storefront product references')
-            ? { answer: badQuote.text, quotes: [badQuote.id] }
+            ? { quotes }
             : { quotes: ['Q1'] };
         },
         search: () => [pier],
@@ -209,6 +218,14 @@ test('exact specification lookup falls back to search after an out-of-product or
       assert.equal(app.provider.length, 2);
     });
   }
+});
+
+test('an allowed quote does not let an overview use another product’s price or name', async t => {
+  const app = await setup(t, { complete: () => ({ answer: `${bass.title} costs $64.00.`, quotes: [pierPrice.id] }) });
+  const result = await (await app.open())(pier.sku);
+  assert.equal(result.reply, pierPrice.text);
+  assert.deepEqual(result.sources.map(source => source.url), [pier.path]);
+  assert.equal(app.search.length, 0);
 });
 
 test('unknown SKUs, ambiguous stock, flag-off, and compound lookups keep their existing boundaries', async t => {
