@@ -24,6 +24,7 @@ export function readSettings(env) {
   const knowledge = env.KNOWLEDGE_SOURCE || 'fixture';
   const policyPrefix = knowledge === 'markdown-prefix';
   const bankPilotRequested = env.CHAT_BANK_MARKDOWN_PREFIX === 'true';
+  const productPrefixRequested = env.CHAT_PRODUCT_MARKDOWN_PREFIX === 'true';
   const aiSearch = knowledge === 'ai-search' || policyPrefix;
   const issues = [];
   if (provider !== 'mock' && !Object.hasOwn(providers, provider)) {
@@ -44,6 +45,9 @@ export function readSettings(env) {
   }
   if (bankPilotRequested && !policyPrefix) {
     issues.push('Bank Markdown pilot requires KNOWLEDGE_SOURCE=markdown-prefix.');
+  }
+  if (productPrefixRequested && !policyPrefix) {
+    issues.push('Product Markdown lookup requires KNOWLEDGE_SOURCE=markdown-prefix.');
   }
   const upstream = provider !== 'mock' || knowledge !== 'fixture';
   const publicAccess = env.CHAT_ACCESS_MODE === 'public';
@@ -68,6 +72,7 @@ export function readSettings(env) {
     knowledge,
     aiSearch,
     bankMarkdownPrefix: bankPilotRequested && policyPrefix && env.STOREFRONT === 'true' && provider !== 'mock',
+    productMarkdownPrefix: productPrefixRequested && policyPrefix && env.STOREFRONT === 'true' && provider !== 'mock',
     websiteFolderFilters: aiSearch && env.WEBSITE_SEARCH_FOLDER_FILTERS === 'true',
     upstream,
     publicAccess,

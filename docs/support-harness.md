@@ -73,8 +73,8 @@ with a live provider and the existing AI Search bindings. The mode renders
 the five bundled shop policies with quote IDs in a fixed order. A standalone
 policy answer uses that Markdown before the history and question. The
 Worker accepts quote IDs from the routed policy and uses the current quote
-and draft checks. Product, compound, and approved supplemental requests
-continue through AI Search.
+and draft checks. Product requests use their own routing. Compound and
+approved supplemental requests continue through AI Search.
 
 `env.live` uses `KNOWLEDGE_SOURCE=markdown-prefix`. In an isolated
 environment, set `KNOWLEDGE_SOURCE=ai-search` to compare both paths with
@@ -100,6 +100,27 @@ The test suite checks that the two copies match. Compare the flag on and off
 using the same transcript and policy configuration. Include a lower budget,
 an owned outfit, an ambiguous SKU, and cart confirmation. Compare the first
 low-hit draft with later drafts.
+
+### Try exact product Markdown lookup
+
+Production enables `CHAT_PRODUCT_MARKDOWN_PREFIX=true` under
+`KNOWLEDGE_SOURCE=markdown-prefix`. Use the same configuration in an
+isolated live storefront. Ask for price, stock, package contents, or
+specifications using a canonical product name or SKU. Price, stock, and
+package contents use verified local facts. Specifications and overviews use
+the stable catalog prefix with quote IDs from the requested product. If the
+bundle lacks supporting evidence or the draft selects an invalid quote, the
+Worker falls back to AI Search.
+
+In a fresh chat, ask “Is the rod in stock?” and then give one of the names
+in the clarification. The first reply offers no product or cart action,
+and the next reply answers the original stock question. In another fresh
+chat, ask the same stock question, then say “My budget is $25.” The
+acknowledgement keeps the budget and clears the pending stock question, so
+a bare SKU starts a product overview. A policy question also clears the
+pending question. Plural browsing continues through catalog discovery.
+Disable `CHAT_PRODUCT_MARKDOWN_PREFIX` to compare the original search path
+with the same fictional questions.
 
 ## Require cited answers
 

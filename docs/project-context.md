@@ -76,11 +76,18 @@ input across 12 DeepSeek calls. All cache hits came from grounded drafts.
 
 Production uses the five bundled Markdown policies for standalone policy
 questions and a bundled playbook and catalog for eligible bank-fishing
-recommendations. Product lookups, compound questions, and supplemental
-questions continue through AI Search.
+recommendations. Eligible lookups by exact product name or SKU use bundled
+catalog Markdown. A singular stock question with multiple candidates asks
+which product the shopper means. AI Search handles compound questions,
+supplemental questions, and product requests outside the bundle's coverage.
 [Policy rollout](#december-8-markdown-policy-rollout) ·
 [Bank-fishing rollout](#december-8-bank-fishing-markdown-rollout) ·
+[Exact lookup rollout](#december-8-exact-product-markdown-rollout) ·
 [Pilot results](#december-8-markdown-policy-pilot)
+
+The Markdown rollout source passed full release review and merged in PR #3.
+An isolated exact-product lookup prototype passed all nine SKU and name
+checks without AI Search. [Release review and lookup results](#december-8-exact-product-markdown-evaluation)
 
 An isolated bank-fishing pilot moved eligible recommendations to bundled
 Markdown. Both paths passed nine matched checks. [Bank-pilot results](#december-8-bank-fishing-markdown-pilot)
@@ -504,6 +511,80 @@ safe fallback on the first attempt, then both the exact retry and a
 rephrased question returned cited answers.
 [Live storefront](https://lanterncove.jaredchu.com/) ·
 [Live privacy disclosure](https://lanterncove.jaredchu.com/privacy/)
+
+### December 8 exact-product Markdown evaluation
+
+The independent release review of `0248d63` passed with seven non-blocking
+findings, all recorded on the PR. All 265 tests and the live-target Wrangler
+dry run passed. The release review is complete and the PR merged to `main`
+as `05934a9`. The earlier bank-pilot record remains historical evidence.
+[PR #3](https://github.com/jaredchu/ai-workflow-chatbot/pull/3)
+
+An isolated copy of the merged Worker compared the existing AI Search
+product path with a prototype that matched one canonical SKU or product name.
+It answered price, stock, and package contents locally from verified Markdown.
+Specifications used one stable catalog prefix with quote IDs restricted to
+the selected product. The test used fictional requests and in-memory
+conversation state with the live AI Search and DeepSeek services.
+
+Bundled Markdown passed all nine exact lookups and made zero AI Search calls.
+The baseline passed eight and made nine search calls. Six Markdown turns
+for price, stock, and package contents needed no model calls. All three
+specification requests passed. Their drafts used roughly 7,260 input tokens
+each. The first reused 256 tokens and the next two each reused 7,040.
+The baseline missed the `LC-PIER-02` price and the dependent cart prompt on
+both attempts. The prototype returned the $119 price and a quantity-two
+confirmation on both attempts.
+
+The prototype passed the unknown-SKU and supplemental search checks. An
+injected invalid quote fell back to AI Search. A fictional out-of-stock
+fixture produced a cited reply with no cart action. The ambiguous question
+“Is the rod in stock?” returned two product citations and offers in both
+configurations on both attempts. It took the existing search route and
+missed the clarification check. Exact lookup coverage is established for
+the tested forms. Ambiguous catalog questions and the cold cost of the full
+catalog prefix remain open. The AI Search privacy query returned one excerpt
+that lacked the updated disclosure wording, so index freshness remains
+unverified. The preview stopped and Cloudflare still reported the production
+version recorded above at 100%.
+
+### December 8 exact-product Markdown rollout
+
+Cloudflare routed 100% of production traffic to Worker version
+`1207cf1d-976c-457c-ad57-95dc7efaa9e8` with
+`CHAT_PRODUCT_MARKDOWN_PREFIX=true`. All other bindings matched the
+preceding deployment. All 275 Node tests, 19 isolated preview checks,
+a separate out-of-stock fixture, and a Wrangler dry run passed. The
+independent follow-up review passed after the stock clarification used
+the declared product type and ordinary topic changes cleared pending stock
+or package intent.
+
+In production, “Is the rod in stock?” asked which product and offered no
+cart action. The shopper's named reply received the original stock answer.
+`LC-PIER-02` returned the cited $119 price and the follow-up proposed a
+quantity-two confirmation. Name-based package contents and specifications
+by SKU and name also passed. Each production specification draft reused
+7,040 of roughly 7,260 input tokens. The isolated invalid-quote check fell back
+to AI Search. Review identified a pending-stock edge case that was fixed in
+the [buying preference follow-up](#december-8-buying-preference-follow-up).
+[Live storefront](https://lanterncove.jaredchu.com/) ·
+[Lookup verification procedure](support-harness.md#try-exact-product-markdown-lookup)
+
+### December 8 buying preference follow-up
+
+Cloudflare routed 100% of production traffic to Worker version
+`b8cad5d0-89b9-4e32-a648-3dbf8eaf7011` with the preceding version's
+bindings. Acknowledging a buying preference clears a pending stock or
+package question and its suggested products. The preference remains saved.
+The Worker also repairs stale clarification state in a resumed conversation
+when a saved buying acknowledgement superseded the earlier question.
+
+The independent review, all 276 Node tests, seven preview checks, and
+seven production checks passed. After “Is the rod in stock?” and “My budget
+is $25,” a bare `LC-PIER-02` returned a cited product overview. The following
+rod recommendation respected the $25 budget. In a separate chat, “Thanks”
+kept the stock question open and a named reply answered it.
+[Lookup verification procedure](support-harness.md#try-exact-product-markdown-lookup)
 
 ### Cited policy replies
 
