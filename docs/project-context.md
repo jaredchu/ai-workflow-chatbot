@@ -76,13 +76,14 @@ input across 12 DeepSeek calls. All cache hits came from grounded drafts.
 
 Production uses the five bundled Markdown policies for standalone policy
 questions and a bundled playbook and catalog for eligible bank-fishing
-recommendations. Eligible lookups by exact product name or SKU use bundled
-catalog Markdown. A singular stock question with multiple candidates asks
-which product the shopper means. AI Search handles compound questions,
-supplemental questions, and product requests outside the bundle's coverage.
+recommendations. Eligible lookups by exact product name or SKU use the
+selected product's bundled Markdown. A singular stock question with multiple
+candidates asks which product the shopper means. AI Search handles compound
+questions, supplemental questions, and requests outside the bundle's coverage.
 [Policy rollout](#december-8-markdown-policy-rollout) ·
 [Bank-fishing rollout](#december-8-bank-fishing-markdown-rollout) ·
 [Exact lookup rollout](#december-8-exact-product-markdown-rollout) ·
+[Product-only prompt rollout](#december-8-product-only-prompt-rollout) ·
 [Pilot results](#december-8-markdown-policy-pilot)
 
 The Markdown rollout source passed full release review and merged in PR #3.
@@ -585,6 +586,65 @@ is $25,” a bare `LC-PIER-02` returned a cited product overview. The following
 rod recommendation respected the $25 budget. In a separate chat, “Thanks”
 kept the stock question open and a named reply answered it.
 [Lookup verification procedure](support-harness.md#try-exact-product-markdown-lookup)
+
+### December 8 product-only Markdown comparison
+
+An isolated preview at `44f5675` compared the full catalog prompt with a
+prompt containing only the selected product's Markdown. Both paths passed
+all six specification checks and made zero AI Search calls. The matched
+checks used three products, first by SKU and then by canonical name. Each
+path used a fresh heading for the first call and kept that heading fixed
+for the rest of the test.
+
+Median draft input was 7,269 tokens for the full catalog and 616 for the
+product-only prompt. Median response time was 1.24 seconds and 1.02 seconds,
+respectively, including preview transport. Estimated model cost across the
+six calls was $0.00341 for the full catalog and $0.00139 for one product
+using published peak rates. The three repeat calls cost $0.00069 and
+$0.00058, respectively. The small sample covers specifications for one
+combo, one kit, and one rod. [DeepSeek pricing](https://api-docs.deepseek.com/quick_start/pricing/)
+
+### December 8 product-only overview and fallback preview
+
+The expanded preview passed all 15 matched checks in each configuration.
+Bare SKU and name overviews cited the requested product. A conversation
+switched from the Pier Saltwater Spinning Combo to the Bank Bass Spinning
+Kit and then to the Drift 7-Foot Spinning Rod. The package and stock
+follow-ups used the newly selected product, and the cart proposed two of
+the rod for confirmation. The shorter “What about [product name]?” form
+used the existing AI Search route and cited the new product.
+
+All five ordinary exact drafting turns in each configuration bypassed AI
+Search. Their median input was 632 tokens for the product-only prompt and
+7,280 for the full catalog. In the product-only cases the prompt contained
+one product and excluded the earlier conversation messages.
+
+An injected unknown quote after a product switch and an injected empty
+quote list each triggered live AI Search and returned the requested product's
+citation. The next package question after the first fallback resolved to the
+new product. A wrong-product draft with a valid quote ID returned the selected
+product's verified quote. An empty AI Search fixture returned a fallback with
+no citation or cart action. The preview used isolated conversation state and
+stopped after verification.
+
+### December 8 product-only prompt rollout
+
+Cloudflare routed 100% of Lantern Cove traffic to Worker version
+`f376ec4e-eea2-47f6-84a9-110800774147`. For exact SKU and name lookups,
+specifications and overviews send Markdown for the selected product only.
+The cache uses canonical catalog keys. Quote validation scopes evidence to
+the requested product, and the Worker falls through to AI Search when the
+bundled draft cannot be grounded.
+
+The independent review, all 278 tests, 15 release preview checks, and the
+Wrangler dry run passed. The preview exercised unknown and empty quote
+selections against live AI Search and verified that the fallback cited the
+requested product. Seven production checks passed, covering SKU and name
+overviews, product switches, package contents, a specification, a cart
+proposal, and a shipping policy. Three matched production drafts used
+583–625 input tokens. The bare-name overview returned the expected citation
+on the initial run and recheck. Its token count remains unverified in the
+production tail. [Verification procedure](support-harness.md#try-exact-product-markdown-lookup)
 
 ### Cited policy replies
 

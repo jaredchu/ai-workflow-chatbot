@@ -108,9 +108,9 @@ Production enables `CHAT_PRODUCT_MARKDOWN_PREFIX=true` under
 isolated live storefront. Ask for price, stock, package contents, or
 specifications using a canonical product name or SKU. Price, stock, and
 package contents use verified local facts. Specifications and overviews use
-the stable catalog prefix with quote IDs from the requested product. If the
-bundle lacks supporting evidence or the draft selects an invalid quote, the
-Worker falls back to AI Search.
+a stable Markdown prompt containing only the requested product, with quote
+IDs scoped to that product. If the bundle lacks supporting evidence or the
+draft selects an invalid quote, the Worker falls back to AI Search.
 
 In a fresh chat, ask “Is the rod in stock?” and then give one of the names
 in the clarification. The first reply offers no product or cart action,

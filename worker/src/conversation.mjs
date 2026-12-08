@@ -26,7 +26,7 @@ import { SCOPE, decideScope } from './scope.mjs';
 
 const STATE_KEY = 'conversation';
 const buyingPreferenceReply = 'I’ll use that for your current shopping request.';
-let productPrefix;
+const productPrefixes = new Map();
 const notFound = () => appError(404, 'conversation_not_found', 'This conversation was not found or has expired. Start a new chat.');
 const reused = () => appError(409, 'turn_mismatch', 'This turn ID was already used with different text.');
 const exhausted = () => appError(429, 'attempts_exhausted', 'This message failed several times. Edit it or try again later.');
@@ -455,9 +455,14 @@ export class Conversation {
   }
 
   async answerExactProduct(kind, product, text, attempts) {
-    productPrefix ??= buildMarkdownPrefix(storefrontCatalog().filter(entry => entry.sku), 'Public storefront product references');
     const document = this.catalog.find(entry => entry.sku === product.sku);
-    const selected = document && productPrefix.bySource.get(document.key);
+    if (!document) return;
+    let productPrefix = productPrefixes.get(document.key);
+    if (!productPrefix) {
+      productPrefix = buildMarkdownPrefix([document], 'Public storefront product references');
+      productPrefixes.set(document.key, productPrefix);
+    }
+    const selected = productPrefix.bySource.get(document.key);
     if (!selected) return;
     if (kind === 'price') return productPriceReply(product, selected.evidence, this.catalog);
     if (kind === 'included' || kind === 'stock') {
