@@ -739,11 +739,15 @@ Agents Collab settings alongside the reusable starter template.
 
 The December 6 snapshot records the profile used for the later storefront
 updates, including the R1-Team pairing of Astra and Neon.
-[Latest profile snapshot](../examples/agents-collab.profile.2026-12-06.json)
+[December 6 profile snapshot](../examples/agents-collab.profile.2026-12-06.json)
 
-The [workflow reproduction guide](reproduce-my-workflow.md) records the four
-CLIs and skill setup, the Agents Collab profile and its Editorials and
-Reviewers recipes, and example prompts from project context through release
+The December 12 snapshot records the author's updated profile. It adds Gemini
+Carbon for review, routes Astra through FreeHand, and adds C-Team for writing.
+[December 12 profile snapshot](../examples/agents-collab.profile.2026-12-12.json)
+
+The [workflow reproduction guide](reproduce-my-workflow.md) records the coding
+CLIs and skill setup, the Agents Collab profile and its named recipes, and
+example prompts from project context through release
 verification. Its [mock storefront quickstart](reproduce-my-workflow.md#quickstart-try-the-mock-storefront)
 runs the local Worker with pinned Wrangler and the bundled catalog before the
-four-CLI setup.
+collaboration setup.

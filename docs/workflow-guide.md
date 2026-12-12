@@ -7,7 +7,7 @@ the shopper to confirm. The [Cloudflare starter](../README.md) includes
 setup and deployment instructions. The LiveChatAI integration on my CV
 is a separate project.
 
-[Reproduce my Codex-led setup](reproduce-my-workflow.md) for the four CLIs,
+[Reproduce my Codex-led setup](reproduce-my-workflow.md) for the coding CLIs,
 all four skills, my Agents Collab profile, and the prompts I use to steer a task.
 
 I use AI for implementation and review. I keep responsibility for what the
@@ -166,9 +166,15 @@ here resolves to High for implementation and review.
 [My Agents Collab profile (2026-11-29)](../examples/agents-collab.profile.2026-11-29.json)
 
 For the later storefront updates, I used R1-Team with Astra and Neon.
-The December 6 snapshot includes that recipe and the current writer and
+The December 6 snapshot includes that recipe and the writer and
 review routing.
 [My Agents Collab profile (2026-12-06)](../examples/agents-collab.profile.2026-12-06.json)
+
+My December 12 setup uses GPT-6.3 Astra through FreeHand, adds C-Team as a
+writer recipe, and adds Gemini Carbon to the review order and to R4-Team
+and R5-Team.
+[My Agents Collab profile (2026-12-12)](../examples/agents-collab.profile.2026-12-12.json) ·
+[Reproduce the setup](reproduce-my-workflow.md#agents-collab-and-my-profile)
 
 To adapt the setup, start with the template, enter model IDs available in
 your own tools, and choose a private records directory outside the repo.
