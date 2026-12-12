@@ -720,6 +720,10 @@ three variants. The final independent review and 33 local tests passed.
 
 ## Publication
 
+The [current reproduction guide](reproduce-my-workflow.md) uses Context Docs,
+Agents Collab, ProcLease, and a task instruction for decision-changing checks.
+The four-skill walkthrough preserves the original ProbeStep example.
+
 The [GitHub repository](https://github.com/jaredchu/ai-workflow-chatbot) is
 public. The tags `demo-start` and `demo-finished` mark the two walkthrough
 snapshots. On November 28, 2026, all five live pages below were verified to

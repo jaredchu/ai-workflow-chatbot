@@ -1,9 +1,9 @@
 # Reproduce my Codex-led workflow
 
 This is the development setup behind the [chatbot walkthrough](workflow-guide.md).
-I start in Codex with Context Docs, use ProbeStep when a decision needs
-evidence, bring in a named team through Agents Collab, and use
-ProcLease for previews. The chatbot runs on the Cloudflare Worker described
+I start in Codex with Context Docs, bring in a named team through Agents
+Collab, and use ProcLease for previews. When a decision needs evidence, I put
+the check in the task prompt. The chatbot runs on the Cloudflare Worker described
 in the [starter README](../README.md).
 
 ## Quickstart: try the mock storefront
@@ -60,7 +60,9 @@ Fable. For explicit Grok reviews, check `grok models` and use the vendor's
 legacy-channel instructions if you need the documented `1.x` setup.
 [FreeHand setup](https://github.com/microsoft/FreeHand/blob/v0.1.5/README.md#quick-start)
 
-## 2. Install the four workflow skills
+<a name="2-install-the-four-workflow-skills"></a>
+
+## 2. Install the three workflow skills
 
 ### Context Docs
 
@@ -72,20 +74,6 @@ guide. In this chatbot repo, `AGENTS.md` already points Codex to
 update it after a decision, handoff, or verified release. Use the adoption
 helper when setting up those conventions in a new repo.
 [Context Docs installation for Codex](https://github.com/jaredchu/context-docs/blob/v0.2.10/docs/getting-started.md#install-in-codex)
-
-### ProbeStep
-
-I use ProbeStep when a check can change what we do next. In the chatbot
-walkthrough I compare the same follow-up with and without the earlier export
-exchange. That check establishes when the answer needs conversation history.
-My installed `SKILL.md` matches the [checkpoint revision](https://github.com/jaredchu/probestep/blob/1fe29cb1b1b0277e3efc8b8e17d7053bac1547e3/skills/probestep/SKILL.md).
-For an identical copy, use the [manual installation instructions](https://github.com/jaredchu/probestep/blob/v0.1.0-preview.2/README.md#clone-the-preview-for-manual-installation)
-and check out that revision before linking the skill folder. For the packaged
-preview, run this from the project root.
-
-```sh
-npx skills add jaredchu/probestep@v0.1.0-preview.2 --skill probestep --agent codex
-```
 
 ### Agents Collab and my profile
 
@@ -202,6 +190,21 @@ Carbon together, or `R5-Team` for Claude Code and Carbon.
 
 ## 4. Prompts I use to steer the work
 
+<a name="probestep"></a>
+
+When a decision depends on evidence, add this instruction to the task.
+
+> Run the smallest authorized check on the actual path that could change your
+> next action. Then act on the result.
+
+The [historical ProbeStep walkthrough](workflow-guide.md#2-check-the-conversation-assumption-with-probestep)
+compares the same follow-up with and without the earlier export exchange. That
+check established when the answer needed conversation history. The ProbeStep
+skill was retired in December 2026. The [notebook](https://probestep.com/#notebook),
+[checkpoint revision used in the walkthrough](https://github.com/jaredchu/probestep/blob/1fe29cb1b1b0277e3efc8b8e17d7053bac1547e3/skills/probestep/SKILL.md),
+and [tagged preview setup](https://github.com/jaredchu/probestep/blob/v0.1.0-preview.2/README.md)
+preserve the original experiment.
+
 I usually give Codex a short request and name the team when I want a specific
 review. These examples assume my default profile is already set up. I send
 each request as a separate turn and adapt it to the current result.
@@ -293,9 +296,9 @@ authorized the merge, Codex used `gh pr merge --match-head-commit` with the
 reviewed SHA, so GitHub would reject the merge if the head had moved.
 [Merged PR #1](https://github.com/jaredchu/ai-workflow-chatbot/pull/1)
 
-The [four-skill walkthrough](workflow-guide.md#the-four-skill-walkthrough)
-shows how I record the task in Context Docs, test an assumption with ProbeStep,
-route the work with Agents Collab, and verify the result in a ProcLease
+The [historical four-skill walkthrough](workflow-guide.md#the-four-skill-walkthrough)
+shows how I recorded the task in Context Docs, tested an assumption with ProbeStep,
+routed the work with Agents Collab, and verified the result in a ProcLease
 preview. The [storefront release contract](support-harness.md#storefront-release-contract)
 defines the shipping checks, and the [December 6 release](https://github.com/jaredchu/ai-workflow-chatbot/releases/tag/storefront-2026-12-06)
 shows what I recorded after production verification.

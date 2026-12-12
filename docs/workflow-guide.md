@@ -7,8 +7,10 @@ the shopper to confirm. The [Cloudflare starter](../README.md) includes
 setup and deployment instructions. The LiveChatAI integration on my CV
 is a separate project.
 
-[Reproduce my Codex-led setup](reproduce-my-workflow.md) for the coding CLIs,
-all four skills, my Agents Collab profile, and the prompts I use to steer a task.
+[Reproduce my current Codex-led setup](reproduce-my-workflow.md) for the coding
+CLIs, the three active skills, my Agents Collab profile, and task prompts.
+This guide preserves the original four-skill walkthrough from before ProbeStep
+was retired in December 2026.
 
 I use AI for implementation and review. I keep responsibility for what the
 code must guarantee, which checks can prove it, and whether to ship. My global

@@ -19,14 +19,14 @@ confirm the quantity before the cart changes. The demo ends at the cart.
 
 ## The four-skill walkthrough
 
-I use Context Docs, ProbeStep, Agents Collab, and ProcLease to build and
-verify a feature. The [workflow guide](docs/workflow-guide.md) starts with
+I used Context Docs, ProbeStep, Agents Collab, and ProcLease to build and
+verify this feature. The historical [workflow guide](docs/workflow-guide.md) starts with
 the live shop and includes the original Node.js support-chat exercise.
 The tags `demo-start` and `demo-finished` mark that exercise's snapshots.
 **The LiveChatAI integration on my CV is a separate project.**
 
-[Reproduce my Codex-led setup](docs/reproduce-my-workflow.md) with Context Docs,
-ProbeStep, Agents Collab, and ProcLease. The guide includes example prompts
+[Reproduce my current Codex-led setup](docs/reproduce-my-workflow.md) with
+Context Docs, Agents Collab, and ProcLease. The guide includes example prompts
 and my [December 12 collaboration profile](examples/agents-collab.profile.2026-12-12.json).
 
 ## Run it locally
